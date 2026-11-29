@@ -1,0 +1,1949 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartXNK Audit Pro — Hệ thống Kiểm tra & Đối chiếu Chứng từ XNK AI</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <!-- SheetJS (XLSX) for Excel Export -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            navy: {
+              850: '#152036',
+              900: '#0F172A',
+              950: '#090D16',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    body { font-family: 'Inter', sans-serif; background-color: #F8FAFC; color: #0F172A; }
+    .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: #F1F5F9; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background: #CBD5E1; border-radius: 9999px; }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94A3B8; }
+    @keyframes pulse-border {
+      0%, 100% { border-color: rgba(59, 130, 246, 0.5); }
+      50% { border-color: rgba(59, 130, 246, 1); }
+    }
+    .ai-processing { animation: pulse-border 1.5s infinite; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col overflow-x-hidden">
+
+  <!-- Toast / Notification Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-md pointer-events-none"></div>
+
+  <!-- Top Navigation Header -->
+  <header class="bg-navy-900 text-white border-b border-slate-800 sticky top-0 z-30 shadow-md">
+    <div class="max-w-[1600px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <button id="toggle-sidebar-btn" class="lg:hidden p-2 rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white transition">
+          <i data-lucide="menu" class="w-5 h-5"></i>
+        </button>
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/20">
+          <i data-lucide="shield-check" class="w-6 h-6 text-white"></i>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="font-bold text-base sm:text-lg tracking-tight">SmartXNK <span class="text-blue-400">Audit Pro</span></h1>
+            <span class="hidden sm:inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-500/20 text-blue-300 border border-blue-500/30">
+              AI Customs Cross-Check
+            </span>
+          </div>
+          <p class="text-xs text-slate-400 hidden sm:block">Hệ thống kiểm tra sai sót chứng từ INV • PL • B/L • C/O • HC • SALE</p>
+        </div>
+      </div>
+
+      <!-- Current Shipment Quick Meta & Actions -->
+      <div class="flex items-center gap-2 sm:gap-3">
+        <div id="cloud-status-badge" class="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800/80 border border-slate-700 text-xs text-slate-300">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span id="auth-status-text">Đang kết nối...</span>
+        </div>
+
+        <button onclick="loadDemoShipment()" class="flex items-center gap-1.5 px-3 py-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs sm:text-sm font-medium transition cursor-pointer" title="Nạp bộ chứng từ mẫu có cài sẵn lỗi để kiểm thử">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">Nạp Lô Mẫu (Có Lỗi)</span>
+          <span class="sm:hidden">Mẫu</span>
+        </button>
+
+        <button onclick="saveCurrentShipment()" id="btn-save-shipment" class="flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs sm:text-sm font-semibold shadow-sm transition cursor-pointer">
+          <i data-lucide="save" class="w-4 h-4"></i>
+          <span>Lưu Lô Hàng</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace Container -->
+  <div class="flex-1 flex max-w-[1600px] w-full mx-auto relative">
+
+    <!-- Left Sidebar: Shipment History & Management -->
+    <aside id="shipment-sidebar" class="fixed lg:static inset-y-0 left-0 z-20 w-80 bg-white border-r border-slate-200 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-in-out pt-16 lg:pt-0 shadow-xl lg:shadow-none">
+      <div class="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
+        <div>
+          <h2 class="text-sm font-bold text-slate-800 flex items-center gap-2">
+            <i data-lucide="folder-kanban" class="w-4 h-4 text-blue-600"></i>
+            Danh sách Lô hàng
+          </h2>
+          <p class="text-[11px] text-slate-500 mt-0.5">Hồ sơ đã lưu trên hệ thống</p>
+        </div>
+        <button onclick="createNewShipment()" class="p-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 border border-blue-200 transition cursor-pointer" title="Tạo hồ sơ lô hàng mới">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Search Filter -->
+      <div class="p-3 border-b border-slate-100">
+        <div class="relative">
+          <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2.5"></i>
+          <input type="text" id="shipment-search-input" oninput="renderShipmentList()" placeholder="Tìm mã lô, đối tác, số INV..." class="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500">
+        </div>
+      </div>
+
+      <!-- Saved Shipments List -->
+      <div id="saved-shipments-list" class="flex-1 overflow-y-auto p-3 space-y-2 custom-scrollbar">
+        <div class="text-center py-8 text-xs text-slate-400">
+          <i data-lucide="loader-2" class="w-5 h-5 animate-spin mx-auto mb-2 text-blue-500"></i>
+          Đang tải danh sách lô hàng...
+        </div>
+      </div>
+
+      <!-- Sidebar Footer Tip -->
+      <div class="p-3 bg-slate-50 border-t border-slate-200 text-[11px] text-slate-500">
+        <div class="flex items-start gap-2">
+          <i data-lucide="info" class="w-4 h-4 text-blue-500 shrink-0 mt-0.5"></i>
+          <span>Mọi thay đổi dữ liệu & kết quả đối chiếu đều có thể lưu lại để tra cứu sau thông quan.</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Backdrop for Mobile Sidebar -->
+    <div id="sidebar-backdrop" onclick="toggleSidebar()" class="fixed inset-0 bg-slate-900/50 z-10 hidden lg:hidden"></div>
+
+    <!-- Main Content Area -->
+    <main class="flex-1 flex flex-col min-w-0 bg-slate-50/50">
+
+      <!-- Shipment Header Banner -->
+      <div class="bg-white border-b border-slate-200 px-4 sm:px-8 py-4">
+        <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 flex-1">
+            <div>
+              <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Mã Lô Hàng / File No.</label>
+              <input type="text" id="meta-shipment-code" onchange="updateMeta('shipmentCode', this.value)" placeholder="VD: IMP-2026-089" class="w-full px-3 py-1.5 text-sm font-mono font-semibold text-slate-800 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500">
+            </div>
+            <div>
+              <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Tên Lô Hàng / Mặt Hàng Chính</label>
+              <input type="text" id="meta-shipment-name" onchange="updateMeta('shipmentName', this.value)" placeholder="VD: Nhập khẩu Cà phê & Bánh quy cao cấp" class="w-full px-3 py-1.5 text-sm font-medium text-slate-800 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500">
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <div>
+                <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Loại Hình</label>
+                <select id="meta-direction" onchange="updateMeta('direction', this.value)" class="w-full px-2.5 py-1.5 text-sm font-medium text-slate-800 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500">
+                  <option value="IMPORT">Nhập khẩu (IMP)</option>
+                  <option value="EXPORT">Xuất khẩu (EXP)</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1">Form C/O Mục Tiêu</label>
+                <select id="meta-target-co" onchange="updateMeta('targetCO', this.value)" class="w-full px-2.5 py-1.5 text-sm font-medium text-slate-800 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500">
+                  <option value="Form D">Form D (ATIGA)</option>
+                  <option value="Form E">Form E (ACFTA)</option>
+                  <option value="Form AK">Form AK / VK</option>
+                  <option value="EUR.1">EUR.1 (EVFTA)</option>
+                  <option value="RCEP">Form RCEP</option>
+                  <option value="Form B">Form B (Không ưu đãi)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <!-- Status Pill -->
+          <div class="flex items-center justify-between sm:justify-end gap-3 pt-2 xl:pt-0 border-t xl:border-t-0 border-slate-100">
+            <div id="shipment-overall-badge" class="px-3.5 py-2 rounded-xl bg-slate-100 text-slate-600 text-xs font-semibold flex items-center gap-2 border border-slate-200">
+              <i data-lucide="clock" class="w-4 h-4"></i>
+              <span>Chưa chạy đối chiếu</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3-Step Workflow Navigation Tabs -->
+        <div class="flex items-center gap-2 mt-5 border-b border-slate-200 -mb-4 overflow-x-auto">
+          <button onclick="switchStep(1)" id="tab-step-1" class="step-tab flex items-center gap-2 px-4 py-3 text-sm font-semibold border-b-2 border-blue-600 text-blue-600 whitespace-nowrap transition cursor-pointer">
+            <span class="w-5 h-5 rounded-full bg-blue-600 text-white text-xs flex items-center justify-center">1</span>
+            Tải Chứng Từ & Bóc Tách AI
+          </button>
+          <button onclick="switchStep(2)" id="tab-step-2" class="step-tab flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap transition cursor-pointer">
+            <span class="w-5 h-5 rounded-full bg-slate-200 text-slate-600 text-xs flex items-center justify-center">2</span>
+            Dữ Liệu Chi Tiết (6 Chứng Từ)
+          </button>
+          <button onclick="switchStep(3)" id="tab-step-3" class="step-tab flex items-center gap-2 px-4 py-3 text-sm font-medium border-b-2 border-transparent text-slate-500 hover:text-slate-800 whitespace-nowrap transition cursor-pointer">
+            <span class="w-5 h-5 rounded-full bg-slate-200 text-slate-600 text-xs flex items-center justify-center">3</span>
+            Kết Quả Đối Chiếu & Xuất Excel
+            <span id="badge-error-count" class="hidden ml-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-rose-100 text-rose-700">0</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- STEP 1: DOCUMENT UPLOAD & AI EXTRACTION -->
+      <section id="step-1-panel" class="p-4 sm:p-8 space-y-6">
+        <div class="bg-gradient-to-r from-navy-900 to-slate-800 rounded-2xl p-5 sm:p-6 text-white shadow-lg flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+          <div class="space-y-1">
+            <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-blue-500/20 text-blue-300 text-xs font-medium border border-blue-400/30">
+              <i data-lucide="cpu" class="w-3.5 h-3.5"></i>
+              Gemini AI OCR & Customs Rule Engine
+            </div>
+            <h3 class="text-lg sm:text-xl font-bold">Tải lên bộ 6 chứng từ XNK để AI tự động đọc & đối chiếu</h3>
+            <p class="text-xs sm:text-sm text-slate-300 max-w-2xl">
+              Hỗ trợ file <span class="font-semibold text-white">PDF, JPG, PNG, WEBP, TXT/CSV</span>. AI sẽ bóc tách thông tin pháp nhân, số lượng, trọng lượng, trị giá, mã HS, tiêu chí xuất xứ C/O và điều kiện giấy phép chuyên ngành (HC).
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button onclick="analyzeAllUploadedWithAI()" id="btn-run-ai-all" class="px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm shadow-lg shadow-blue-600/30 flex items-center gap-2 transition cursor-pointer">
+              <i data-lucide="wand-2" class="w-4 h-4"></i>
+              <span>Phân Tích AI & Đối Chiếu Ngay</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- 6 Document Upload Cards Grid -->
+        <div id="doc-upload-grid" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+          <!-- Rendered dynamically via JS -->
+        </div>
+
+        <!-- Bottom Quick Action Bar -->
+        <div class="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row items-center justify-between gap-4 shadow-sm">
+          <div class="flex items-center gap-3 text-sm text-slate-600">
+            <div class="w-9 h-9 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+              <i data-lucide="file-check-2" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <p class="font-semibold text-slate-800">Không có sẵn file scan PDF/Ảnh?</p>
+              <p class="text-xs text-slate-500">Bạn có thể nhập/chỉnh sửa trực tiếp dữ liệu ở Bước 2 hoặc bấm "Nạp Lô Mẫu" ở góc trên.</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-3 w-full sm:w-auto justify-end">
+            <button onclick="switchStep(2)" class="px-4 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs sm:text-sm transition cursor-pointer">
+              Xem Dữ Liệu Bóc Tách →
+            </button>
+            <button onclick="runFullAuditEngine()" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs sm:text-sm shadow-sm flex items-center gap-2 transition cursor-pointer">
+              <i data-lucide="play" class="w-4 h-4"></i>
+              Chạy Đối Chiếu Lỗi
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- STEP 2: STRUCTURED EXTRACTED DATA EDITOR -->
+      <section id="step-2-panel" class="hidden p-4 sm:p-8 space-y-6">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
+          <div>
+            <h3 class="text-base font-bold text-slate-800">Kiểm tra & Hiệu chỉnh dữ liệu bóc tách từ 6 chứng từ</h3>
+            <p class="text-xs text-slate-500">Chỉnh sửa bất kỳ trường thông tin nào bên dưới rồi bấm "Chạy Đối Chiếu Ngay" để cập nhật báo cáo sai sót.</p>
+          </div>
+          <button onclick="runFullAuditEngine()" class="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-semibold text-sm shadow-sm flex items-center gap-2 transition cursor-pointer shrink-0">
+            <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+            <span>Chạy Đối Chiếu Ngay</span>
+          </button>
+        </div>
+
+        <!-- Sub-tabs for the 6 Documents -->
+        <div class="flex items-center gap-2 overflow-x-auto pb-1" id="doc-editor-tabs">
+          <!-- Rendered dynamically -->
+        </div>
+
+        <!-- Active Document Form Container -->
+        <div id="doc-editor-form-container" class="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm">
+          <!-- Rendered dynamically -->
+        </div>
+      </section>
+
+      <!-- STEP 3: CROSS-CHECK AUDIT DASHBOARD & EXCEL EXPORT -->
+      <section id="step-3-panel" class="hidden p-4 sm:p-8 space-y-6">
+
+        <!-- Top Action & Export Header -->
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm">
+          <div>
+            <div class="flex items-center gap-2">
+              <h3 class="text-lg font-bold text-slate-900">Báo Cáo Kết Quả Đối Chiếu Chứng Từ</h3>
+              <span id="audit-timestamp" class="text-xs text-slate-400 font-mono"></span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">Phân tích chéo INV • PL • B/L • C/O • HC • Sales Contract & Quy tắc xuất xứ / Chuyên ngành</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button onclick="runAIAuditCommentary()" id="btn-ai-deep-audit" class="px-4 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 font-semibold text-xs sm:text-sm flex items-center gap-2 transition cursor-pointer">
+              <i data-lucide="brain-circuit" class="w-4 h-4"></i>
+              <span>AI Tư Vấn Xử Lý Nghiệp Vụ</span>
+            </button>
+            <button onclick="exportAuditToExcel()" class="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-xs sm:text-sm shadow-md shadow-emerald-600/20 flex items-center gap-2 transition cursor-pointer">
+              <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
+              <span>Xuất Báo Cáo Excel (.xlsx)</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- KPI Summary Cards -->
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200 shadow-sm">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-slate-500 uppercase">Tổng Tiêu Chí Kiểm Tra</span>
+              <div class="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center">
+                <i data-lucide="list-checks" class="w-4 h-4"></i>
+              </div>
+            </div>
+            <p id="kpi-total" class="text-2xl sm:text-3xl font-extrabold text-slate-800 mt-2">0</p>
+            <p class="text-[11px] text-slate-400 mt-1">Bao gồm đối chiếu chéo & chuyên ngành</p>
+          </div>
+
+          <div class="bg-white p-4 sm:p-5 rounded-2xl border border-rose-200 bg-rose-50/30 shadow-sm">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-rose-700 uppercase">Lỗi Nghiêm Trọng</span>
+              <div class="w-8 h-8 rounded-lg bg-rose-100 text-rose-600 flex items-center justify-center">
+                <i data-lucide="alert-octagon" class="w-4 h-4"></i>
+              </div>
+            </div>
+            <p id="kpi-critical" class="text-2xl sm:text-3xl font-extrabold text-rose-600 mt-2">0</p>
+            <p class="text-[11px] text-rose-600/80 mt-1">Bắt buộc sửa chứng từ trước thông quan</p>
+          </div>
+
+          <div class="bg-white p-4 sm:p-5 rounded-2xl border border-amber-200 bg-amber-50/30 shadow-sm">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-amber-700 uppercase">Cảnh Báo Rủi Ro</span>
+              <div class="w-8 h-8 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center">
+                <i data-lucide="alert-triangle" class="w-4 h-4"></i>
+              </div>
+            </div>
+            <p id="kpi-warning" class="text-2xl sm:text-3xl font-extrabold text-amber-600 mt-2">0</p>
+            <p class="text-[11px] text-amber-700/80 mt-1">Cần kiểm tra lại hoặc bổ sung giải trình</p>
+          </div>
+
+          <div class="bg-white p-4 sm:p-5 rounded-2xl border border-emerald-200 bg-emerald-50/30 shadow-sm">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-semibold text-emerald-700 uppercase">Tỷ Lệ Khớp Chuẩn</span>
+              <div class="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-600 flex items-center justify-center">
+                <i data-lucide="shield-check" class="w-4 h-4"></i>
+              </div>
+            </div>
+            <p id="kpi-pass-rate" class="text-2xl sm:text-3xl font-extrabold text-emerald-600 mt-2">0%</p>
+            <p id="kpi-pass-count" class="text-[11px] text-emerald-700/80 mt-1">0 tiêu chí trùng khớp 100%</p>
+          </div>
+        </div>
+
+        <!-- AI Deep Advisory Box (Hidden until triggered or populated) -->
+        <div id="ai-advisory-box" class="hidden bg-gradient-to-br from-indigo-950 via-navy-900 to-slate-900 text-white rounded-2xl p-5 sm:p-6 border border-indigo-500/30 shadow-lg">
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-2.5">
+              <div class="w-8 h-8 rounded-lg bg-indigo-500/20 border border-indigo-400/30 flex items-center justify-center text-indigo-300">
+                <i data-lucide="sparkles" class="w-4 h-4"></i>
+              </div>
+              <div>
+                <h4 class="font-bold text-sm sm:text-base text-indigo-200">Nhận Định & Khuyến Nghị Chuyên Sâu Từ Chuyên Gia AI</h4>
+                <p class="text-[11px] text-slate-400">Đánh giá rủi ro bác C/O, tham vấn giá, và kiểm tra chuyên ngành hải quan</p>
+              </div>
+            </div>
+          </div>
+          <div id="ai-advisory-content" class="text-xs sm:text-sm text-slate-200 leading-relaxed space-y-2 bg-white/5 rounded-xl p-4 border border-white/10">
+          </div>
+        </div>
+
+        <!-- Filter & Discrepancy Table -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="p-4 sm:p-5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="setAuditFilter('ALL')" id="filter-ALL" class="audit-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-navy-900 text-white transition cursor-pointer">
+                Tất cả
+              </button>
+              <button onclick="setAuditFilter('CRITICAL')" id="filter-CRITICAL" class="audit-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 transition cursor-pointer">
+                Lỗi nghiêm trọng
+              </button>
+              <button onclick="setAuditFilter('WARNING')" id="filter-WARNING" class="audit-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-amber-50 text-amber-700 hover:bg-amber-100 border border-amber-200 transition cursor-pointer">
+                Cảnh báo
+              </button>
+              <button onclick="setAuditFilter('PASS')" id="filter-PASS" class="audit-filter-btn px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100 border border-emerald-200 transition cursor-pointer">
+                Khớp chuẩn
+              </button>
+            </div>
+
+            <div class="relative w-full sm:w-64">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-2"></i>
+              <input type="text" id="audit-search-input" oninput="renderAuditTable()" placeholder="Lọc nội dung kiểm tra..." class="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500">
+            </div>
+          </div>
+
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <th class="py-3.5 px-4 w-32">Mức Độ</th>
+                  <th class="py-3.5 px-4 w-48">Nhóm & Hạng Mục</th>
+                  <th class="py-3.5 px-4 w-40">Chứng Từ So Sánh</th>
+                  <th class="py-3.5 px-4">Giá Trị Ghi Nhận Trên Chứng Từ</th>
+                  <th class="py-3.5 px-4 w-80">Phân Tích & Đề Xuất Xử Lý</th>
+                </tr>
+              </thead>
+              <tbody id="audit-results-tbody" class="divide-y divide-slate-100 text-xs sm:text-sm">
+                <!-- Rendered dynamically -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Horizontal Side-by-Side Comparison Matrix -->
+        <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between">
+            <div>
+              <h4 class="font-bold text-slate-800 text-sm sm:text-base">Bảng Đối Chiếu Ngang 6 Chứng Từ (Master Matrix)</h4>
+              <p class="text-xs text-slate-500">So sánh trực quan từng chỉ tiêu giữa SALE • INV • PL • B/L • C/O • HC</p>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="bg-navy-900 text-white">
+                  <th class="py-3 px-3 font-semibold border-r border-slate-700 min-w-[150px]">Chỉ Tiêu</th>
+                  <th class="py-3 px-3 font-semibold border-r border-slate-700 min-w-[160px]">Sales Contract</th>
+                  <th class="py-3 px-3 font-semibold border-r border-slate-700 min-w-[160px]">Commercial INV</th>
+                  <th class="py-3 px-3 font-semibold border-r border-slate-700 min-w-[160px]">Packing List</th>
+                  <th class="py-3 px-3 font-semibold border-r border-slate-700 min-w-[160px]">Bill of Lading</th>
+                  <th class="py-3 px-3 font-semibold border-r border-slate-700 min-w-[160px]">C/O</th>
+                  <th class="py-3 px-3 font-semibold min-w-[160px]">Health Cert (HC)</th>
+                </tr>
+              </thead>
+              <tbody id="matrix-comparison-tbody" class="divide-y divide-slate-200">
+                <!-- Rendered dynamically -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Firebase & Application Logic -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+    import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+    import { getFirestore, doc, setDoc, deleteDoc, onSnapshot, collection } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+    // =========================================================================
+    // 1. FIREBASE INITIALIZATION & AUTHENTICATION
+    // =========================================================================
+    const appId = typeof __app_id !== 'undefined' ? __app_id : 'smart-xnk-audit-pro';
+    const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+    const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+    let app = null;
+    let auth = null;
+    let db = null;
+    let currentUser = null;
+    let savedShipments = [];
+
+    async function initFirebase() {
+      if (!firebaseConfig) {
+        document.getElementById('auth-status-text').textContent = 'Chế độ Offline (Local)';
+        renderShipmentList();
+        return;
+      }
+
+      try {
+        app = initializeApp(firebaseConfig);
+        auth = getAuth(app);
+        db = getFirestore(app);
+
+        if (initialAuthToken) {
+          await signInWithCustomToken(auth, initialAuthToken);
+        } else {
+          await signInAnonymously(auth);
+        }
+
+        onAuthStateChanged(auth, (user) => {
+          currentUser = user;
+          if (user) {
+            document.getElementById('auth-status-text').textContent = `Đã kết nối Cloud (${user.uid.slice(0, 6)}...)`;
+            subscribeToShipments(user.uid);
+          } else {
+            document.getElementById('auth-status-text').textContent = 'Chưa đăng nhập';
+          }
+        });
+      } catch (err) {
+        console.error("Firebase init error:", err);
+        document.getElementById('auth-status-text').textContent = 'Lỗi kết nối Cloud';
+      }
+    }
+
+    function subscribeToShipments(uid) {
+      if (!db || !uid) return;
+      const shipmentsCol = collection(db, 'artifacts', appId, 'users', uid, 'shipments');
+      onSnapshot(shipmentsCol, (snapshot) => {
+        savedShipments = [];
+        snapshot.forEach((docSnap) => {
+          savedShipments.push({ id: docSnap.id, ...docSnap.data() });
+        });
+        savedShipments.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+        renderShipmentList();
+      }, (error) => {
+        console.error("Firestore subscription error:", error);
+      });
+    }
+
+    // =========================================================================
+    // 2. APPLICATION STATE & DOCUMENT SCHEMA DEFINITIONS
+    // =========================================================================
+    const DOC_TYPES = [
+      {
+        key: 'sale',
+        shortName: 'SALE / PO',
+        fullName: 'Sales Contract / Hợp đồng',
+        icon: 'file-signature',
+        color: 'blue',
+        desc: 'Hợp đồng ngoại thương, điều khoản Incoterms, giá trị, dung sai'
+      },
+      {
+        key: 'inv',
+        shortName: 'INV',
+        fullName: 'Commercial Invoice',
+        icon: 'receipt',
+        color: 'indigo',
+        desc: 'Hóa đơn thương mại, đơn giá, tổng tiền, mô tả hàng, mã HS'
+      },
+      {
+        key: 'pl',
+        shortName: 'PL',
+        fullName: 'Packing List',
+        icon: 'package',
+        color: 'violet',
+        desc: 'Phiếu đóng gói, số kiện, Net Weight, Gross Weight, CBM, số lô'
+      },
+      {
+        key: 'bl',
+        shortName: 'B/L - AWB',
+        fullName: 'Bill of Lading / Vận đơn',
+        icon: 'ship',
+        color: 'sky',
+        desc: 'Vận đơn đường biển/hàng không, cảng đi/đến, ngày On-board, GW'
+      },
+      {
+        key: 'co',
+        shortName: 'C/O',
+        fullName: 'Certificate of Origin',
+        icon: 'award',
+        color: 'amber',
+        desc: 'Chứng nhận xuất xứ (Form D/E/AK/EUR.1), tiêu chí WO/RVC/CTH'
+      },
+      {
+        key: 'hc',
+        shortName: 'HC / GP',
+        fullName: 'Health Certificate / Chuyên ngành',
+        icon: 'shield-plus',
+        color: 'emerald',
+        desc: 'Giấy chứng nhận y tế, kiểm dịch, ATTP, ngày cấp & hạn sử dụng'
+      }
+    ];
+
+    function getEmptyDocsState() {
+      return {
+        sale: {
+          docNo: '', docDate: '', shipper: '', consignee: '', incoterms: 'CIF',
+          pol: '', pod: '', goodsDesc: '', hsCode: '', quantity: '', unit: 'CTNS',
+          totalAmount: '', currency: 'USD', tolerancePct: '5', paymentTerms: ''
+        },
+        inv: {
+          docNo: '', docDate: '', shipper: '', consignee: '', incoterms: 'CIF',
+          pol: '', pod: '', goodsDesc: '', hsCode: '', quantity: '', unit: 'CTNS',
+          unitPrice: '', totalAmount: '', currency: 'USD', originCountry: ''
+        },
+        pl: {
+          docNo: '', docDate: '', shipper: '', consignee: '',
+          goodsDesc: '', quantity: '', unit: 'CTNS', netWeight: '', grossWeight: '',
+          cbm: '', batchNo: '', mfgDate: '', expDate: ''
+        },
+        bl: {
+          docNo: '', onboardDate: '', shipper: '', consignee: '', notifyParty: '',
+          vesselVoyage: '', pol: '', pod: '', containerSeal: '',
+          goodsDesc: '', quantity: '', unit: 'CTNS', grossWeight: '', cbm: '', freightTerm: 'FREIGHT PREPAID'
+        },
+        co: {
+          docNo: '', issueDate: '', coForm: 'Form D', exporter: '', consignee: '',
+          pol: '', pod: '', vesselDate: '', goodsDesc: '', hsCode: '',
+          originCriterion: 'WO', grossWeight: '', fobValue: '', currency: 'USD',
+          invoiceRefNo: '', invoiceRefDate: '', isThirdParty: 'NO', isRetroactive: 'NO'
+        },
+        hc: {
+          docNo: '', issueDate: '', issuingAuthority: '', exporter: '', consignee: '',
+          goodsDesc: '', hsCode: '', quantity: '', unit: 'CTNS', netWeight: '', grossWeight: '',
+          batchNo: '', mfgDate: '', expDate: '', healthAttestation: 'Fit for human consumption / Đạt chuẩn xuất khẩu'
+        }
+      };
+    }
+
+    let currentShipment = {
+      id: 'shipment-' + Date.now(),
+      shipmentCode: 'IMP-2026-001',
+      shipmentName: 'Lô hàng kiểm tra mới',
+      direction: 'IMPORT',
+      targetCO: 'Form D',
+      status: 'PENDING',
+      docs: getEmptyDocsState(),
+      uploadedFiles: {}, // { sale: { name, type, base64, textContent, status } }
+      auditResults: [],
+      aiCommentary: '',
+      updatedAt: Date.now()
+    };
+
+    let activeStep = 1;
+    let activeEditorDoc = 'sale';
+    let activeAuditFilter = 'ALL';
+
+    // =========================================================================
+    // 3. UI HELPERS & NOTIFICATIONS
+    // =========================================================================
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const colors = {
+        success: 'bg-emerald-900 text-emerald-50 border-emerald-700',
+        error: 'bg-rose-900 text-rose-50 border-rose-700',
+        warning: 'bg-amber-900 text-amber-50 border-amber-700',
+        info: 'bg-navy-900 text-white border-slate-700'
+      };
+      const icons = {
+        success: 'check-circle',
+        error: 'alert-circle',
+        warning: 'alert-triangle',
+        info: 'info'
+      };
+
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto flex items-center gap-3 px-4 py-3 rounded-xl border shadow-xl text-xs sm:text-sm font-medium transition-all duration-300 ${colors[type] || colors.info}`;
+      toast.innerHTML = `
+        <i data-lucide="${icons[type] || 'info'}" class="w-4 h-4 shrink-0"></i>
+        <span class="flex-1">${message}</span>
+      `;
+      container.appendChild(toast);
+      lucide.createIcons();
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(10px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 4000);
+    }
+
+    window.toggleSidebar = function() {
+      const sidebar = document.getElementById('shipment-sidebar');
+      const backdrop = document.getElementById('sidebar-backdrop');
+      sidebar.classList.toggle('-translate-x-full');
+      backdrop.classList.toggle('hidden');
+    };
+
+    document.getElementById('toggle-sidebar-btn').addEventListener('click', window.toggleSidebar);
+
+    window.switchStep = function(stepNum) {
+      activeStep = stepNum;
+      [1, 2, 3].forEach(num => {
+        const panel = document.getElementById(`step-${num}-panel`);
+        const tab = document.getElementById(`tab-step-${num}`);
+        const badge = tab.querySelector('span');
+
+        if (num === stepNum) {
+          panel.classList.remove('hidden');
+          tab.classList.add('border-blue-600', 'text-blue-600', 'font-semibold');
+          tab.classList.remove('border-transparent', 'text-slate-500', 'font-medium');
+          badge.classList.add('bg-blue-600', 'text-white');
+          badge.classList.remove('bg-slate-200', 'text-slate-600');
+        } else {
+          panel.classList.add('hidden');
+          tab.classList.remove('border-blue-600', 'text-blue-600', 'font-semibold');
+          tab.classList.add('border-transparent', 'text-slate-500', 'font-medium');
+          badge.classList.remove('bg-blue-600', 'text-white');
+          badge.classList.add('bg-slate-200', 'text-slate-600');
+        }
+      });
+
+      if (stepNum === 2) renderDocEditor();
+      if (stepNum === 3) {
+        if (!currentShipment.auditResults || currentShipment.auditResults.length === 0) {
+          runFullAuditEngine(false);
+        }
+        renderAuditDashboard();
+      }
+      lucide.createIcons();
+    };
+
+    window.updateMeta = function(field, value) {
+      currentShipment[field] = value;
+      currentShipment.updatedAt = Date.now();
+    };
+
+    function syncMetaInputs() {
+      document.getElementById('meta-shipment-code').value = currentShipment.shipmentCode || '';
+      document.getElementById('meta-shipment-name').value = currentShipment.shipmentName || '';
+      document.getElementById('meta-direction').value = currentShipment.direction || 'IMPORT';
+      document.getElementById('meta-target-co').value = currentShipment.targetCO || 'Form D';
+      updateOverallStatusBadge();
+    }
+
+    function updateOverallStatusBadge() {
+      const badge = document.getElementById('shipment-overall-badge');
+      const criticalCount = (currentShipment.auditResults || []).filter(r => r.severity === 'CRITICAL').length;
+      const warningCount = (currentShipment.auditResults || []).filter(r => r.severity === 'WARNING').length;
+
+      if (!currentShipment.auditResults || currentShipment.auditResults.length === 0) {
+        badge.className = 'px-3.5 py-2 rounded-xl bg-slate-100 text-slate-600 text-xs font-semibold flex items-center gap-2 border border-slate-200';
+        badge.innerHTML = `<i data-lucide="clock" class="w-4 h-4"></i><span>Chưa chạy đối chiếu</span>`;
+      } else if (criticalCount > 0) {
+        badge.className = 'px-3.5 py-2 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold flex items-center gap-2 border border-rose-200';
+        badge.innerHTML = `<i data-lucide="alert-octagon" class="w-4 h-4 text-rose-600"></i><span>Phát hiện ${criticalCount} lỗi nghiêm trọng</span>`;
+      } else if (warningCount > 0) {
+        badge.className = 'px-3.5 py-2 rounded-xl bg-amber-50 text-amber-700 text-xs font-bold flex items-center gap-2 border border-amber-200';
+        badge.innerHTML = `<i data-lucide="alert-triangle" class="w-4 h-4 text-amber-600"></i><span>Có ${warningCount} cảnh báo cần lưu ý</span>`;
+      } else {
+        badge.className = 'px-3.5 py-2 rounded-xl bg-emerald-50 text-emerald-700 text-xs font-bold flex items-center gap-2 border border-emerald-200';
+        badge.innerHTML = `<i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i><span>Bộ chứng từ đạt chuẩn 100%</span>`;
+      }
+      lucide.createIcons();
+    }
+
+    // =========================================================================
+    // 4. STEP 1: RENDER UPLOAD CARDS & HANDLE FILE UPLOADS
+    // =========================================================================
+    function renderUploadCards() {
+      const grid = document.getElementById('doc-upload-grid');
+      grid.innerHTML = DOC_TYPES.map(doc => {
+        const uploaded = currentShipment.uploadedFiles[doc.key];
+        const hasData = Boolean(currentShipment.docs[doc.key]?.docNo);
+
+        let statusBadge = `<span class="px-2 py-0.5 rounded-md text-[11px] font-medium bg-slate-100 text-slate-500">Chưa tải file</span>`;
+        if (uploaded?.status === 'PROCESSING') {
+          statusBadge = `<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-blue-100 text-blue-700 flex items-center gap-1"><i data-lucide="loader-2" class="w-3 h-3 animate-spin"></i> AI đang đọc...</span>`;
+        } else if (uploaded?.status === 'DONE' || hasData) {
+          statusBadge = `<span class="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-emerald-100 text-emerald-700 flex items-center gap-1"><i data-lucide="check" class="w-3 h-3"></i> Đã có dữ liệu</span>`;
+        }
+
+        return `
+          <div id="card-doc-${doc.key}" class="bg-white rounded-2xl border ${uploaded?.status === 'PROCESSING' ? 'border-blue-500 ai-processing' : 'border-slate-200'} p-5 shadow-sm hover:shadow-md transition flex flex-col justify-between">
+            <div>
+              <div class="flex items-start justify-between gap-2 mb-3">
+                <div class="flex items-center gap-2.5">
+                  <div class="w-10 h-10 rounded-xl bg-${doc.color}-50 text-${doc.color}-600 border border-${doc.color}-100 flex items-center justify-center shrink-0">
+                    <i data-lucide="${doc.icon}" class="w-5 h-5"></i>
+                  </div>
+                  <div>
+                    <span class="text-[11px] font-bold uppercase tracking-wider text-${doc.color}-600">${doc.shortName}</span>
+                    <h4 class="font-bold text-sm text-slate-800">${doc.fullName}</h4>
+                  </div>
+                </div>
+                ${statusBadge}
+              </div>
+              <p class="text-xs text-slate-500 mb-4 leading-relaxed">${doc.desc}</p>
+            </div>
+
+            <div class="space-y-2.5">
+              <!-- Dropzone / File Input -->
+              <label class="block border-2 border-dashed border-slate-200 hover:border-blue-400 bg-slate-50/70 hover:bg-blue-50/30 rounded-xl p-3.5 text-center cursor-pointer transition">
+                <input type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt,.csv,.xlsx,.xls" class="hidden" onchange="handleFileUpload(event, '${doc.key}')">
+                ${uploaded ? `
+                  <div class="flex items-center justify-center gap-2 text-xs font-semibold text-slate-700 truncate">
+                    <i data-lucide="file-text" class="w-4 h-4 text-blue-600 shrink-0"></i>
+                    <span class="truncate">${uploaded.name}</span>
+                  </div>
+                  <p class="text-[11px] text-blue-600 mt-1">Bấm để thay file khác</p>
+                ` : `
+                  <div class="flex flex-col items-center gap-1">
+                    <i data-lucide="upload-cloud" class="w-5 h-5 text-slate-400"></i>
+                    <span class="text-xs font-medium text-slate-600">Chọn file PDF, Ảnh hoặc Excel</span>
+                  </div>
+                `}
+              </label>
+
+              <!-- Quick Action Buttons per Card -->
+              <div class="flex items-center gap-2">
+                ${uploaded ? `
+                  <button onclick="extractSingleDocWithAI('${doc.key}')" class="flex-1 py-2 px-3 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer">
+                    <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                    Bóc tách AI
+                  </button>
+                ` : ''}
+                <button onclick="openDocInEditor('${doc.key}')" class="flex-1 py-2 px-3 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold flex items-center justify-center gap-1.5 transition cursor-pointer">
+                  <i data-lucide="edit-3" class="w-3.5 h-3.5"></i>
+                  ${hasData ? 'Xem / Sửa số liệu' : 'Nhập thủ công'}
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    window.openDocInEditor = function(docKey) {
+      activeEditorDoc = docKey;
+      switchStep(2);
+    };
+
+    window.handleFileUpload = async function(event, docKey) {
+      const file = event.target.files[0];
+      if (!file) return;
+
+      try {
+        const ext = file.name.split('.').pop().toLowerCase();
+        if (['xlsx', 'xls', 'csv'].includes(ext)) {
+          const arrayBuffer = await file.arrayBuffer();
+          const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+          let csvText = '';
+          workbook.SheetNames.forEach(name => {
+            csvText += `--- Sheet: ${name} ---\n` + XLSX.utils.sheet_to_csv(workbook.Sheets[name]) + '\n';
+          });
+          currentShipment.uploadedFiles[docKey] = {
+            name: file.name,
+            mimeType: 'text/plain',
+            textContent: csvText,
+            status: 'READY'
+          };
+        } else if (ext === 'txt') {
+          const text = await file.text();
+          currentShipment.uploadedFiles[docKey] = {
+            name: file.name,
+            mimeType: 'text/plain',
+            textContent: text,
+            status: 'READY'
+          };
+        } else {
+          // PDF or Image -> Base64
+          const base64Data = await fileToBase64(file);
+          currentShipment.uploadedFiles[docKey] = {
+            name: file.name,
+            mimeType: file.type || (ext === 'pdf' ? 'application/pdf' : 'image/png'),
+            base64: base64Data,
+            status: 'READY'
+          };
+        }
+
+        renderUploadCards();
+        showToast(`Đã tải lên "${file.name}". Đang tự động bóc tách bằng AI...`, 'info');
+        await extractSingleDocWithAI(docKey);
+      } catch (err) {
+        console.error("File upload error:", err);
+        showToast(`Lỗi đọc file: ${err.message}`, 'error');
+      }
+    };
+
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const result = reader.result;
+          const base64 = result.split(',')[1];
+          resolve(base64);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // =========================================================================
+    // 5. GEMINI AI EXTRACTION & DEEP CUSTOMS ADVISORY
+    // =========================================================================
+    async function callGeminiWithRetry(payload, maxRetries = 3) {
+      const apiKey = "";
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+      for (let attempt = 0; attempt < maxRetries; attempt++) {
+        try {
+          const response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+          }
+
+          const result = await response.json();
+          const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!text) throw new Error("Empty AI response");
+          return text;
+        } catch (err) {
+          if (attempt === maxRetries - 1) throw err;
+          await new Promise(r => setTimeout(r, Math.pow(2, attempt) * 1000));
+        }
+      }
+    }
+
+    window.extractSingleDocWithAI = async function(docKey) {
+      const fileObj = currentShipment.uploadedFiles[docKey];
+      if (!fileObj) {
+        showToast('Vui lòng tải file lên trước khi chạy AI.', 'warning');
+        return;
+      }
+
+      fileObj.status = 'PROCESSING';
+      renderUploadCards();
+
+      const schemaTemplate = JSON.stringify(currentShipment.docs[docKey], null, 2);
+      const docInfo = DOC_TYPES.find(d => d.key === docKey);
+
+      const prompt = `Bạn là chuyên gia kiểm tra chứng từ Xuất Nhập Khẩu & Hải quan Việt Nam.
+Hãy đọc kỹ chứng từ loại "${docInfo.fullName} (${docInfo.shortName})" được cung cấp và trích xuất chính xác các trường thông tin theo cấu trúc JSON sau:
+${schemaTemplate}
+
+Quy tắc bắt buộc:
+1. Chỉ trả về đúng 1 JSON object hợp lệ khớp với các key ở trên, không thêm markdown hay giải thích ngoài JSON.
+2. Các trường số (quantity, netWeight, grossWeight, cbm, unitPrice, totalAmount, fobValue, tolerancePct) chỉ ghi số thuần (ví dụ: "1500", "12450.50"), bỏ đơn vị hay dấu phẩy ngăn cách hàng nghìn.
+3. Định dạng ngày tháng chuẩn YYYY-MM-DD nếu có thể (ví dụ: "2026-11-15").
+4. Với C/O: chú ý trích xuất chính xác tiêu chí xuất xứ (originCriterion: WO, PE, RVC 40%, CTH, CTSH...), Form C/O (Form D, Form E, Form AK, EUR.1, RCEP...), đánh dấu isThirdParty ("YES" hoặc "NO"), isRetroactive ("YES" hoặc "NO").
+5. Nếu trường nào không có trên chứng từ, để chuỗi rỗng "".`;
+
+      const parts = [{ text: prompt }];
+      if (fileObj.base64) {
+        parts.push({
+          inlineData: {
+            mimeType: fileObj.mimeType,
+            data: fileObj.base64
+          }
+        });
+      } else if (fileObj.textContent) {
+        parts.push({ text: `Nội dung chứng từ:\n${fileObj.textContent}` });
+      }
+
+      try {
+        const payload = {
+          contents: [{ role: 'user', parts }],
+          generationConfig: {
+            responseMimeType: "application/json"
+          }
+        };
+
+        const rawJsonText = await callGeminiWithRetry(payload);
+        const extracted = JSON.parse(rawJsonText);
+
+        currentShipment.docs[docKey] = {
+          ...currentShipment.docs[docKey],
+          ...extracted
+        };
+        fileObj.status = 'DONE';
+        currentShipment.updatedAt = Date.now();
+        renderUploadCards();
+        showToast(`AI đã bóc tách xong ${docInfo.shortName}!`, 'success');
+      } catch (err) {
+        console.error("AI Extraction Error:", err);
+        fileObj.status = 'ERROR';
+        renderUploadCards();
+        showToast(`Không thể bóc tách tự động ${docInfo.shortName}. Bạn có thể nhập tay ở Bước 2.`, 'error');
+      }
+    };
+
+    window.analyzeAllUploadedWithAI = async function() {
+      const keys = Object.keys(currentShipment.uploadedFiles);
+      if (keys.length === 0) {
+        showToast('Chưa có file nào được tải lên. Hãy tải file hoặc bấm "Nạp Lô Mẫu (Có Lỗi)" để thử nghiệm!', 'warning');
+        return;
+      }
+
+      const btn = document.getElementById('btn-run-ai-all');
+      btn.disabled = true;
+      btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Đang xử lý AI toàn bộ...</span>`;
+      lucide.createIcons();
+
+      for (const k of keys) {
+        await extractSingleDocWithAI(k);
+      }
+
+      btn.disabled = false;
+      btn.innerHTML = `<i data-lucide="wand-2" class="w-4 h-4"></i><span>Phân Tích AI & Đối Chiếu Ngay</span>`;
+      lucide.createIcons();
+
+      runFullAuditEngine(true);
+    };
+
+    window.runAIAuditCommentary = async function() {
+      const box = document.getElementById('ai-advisory-box');
+      const content = document.getElementById('ai-advisory-content');
+      const btn = document.getElementById('btn-ai-deep-audit');
+
+      box.classList.remove('hidden');
+      content.innerHTML = `<div class="flex items-center gap-2 text-indigo-300"><i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Chuyên gia Hải quan AI đang phân tích rủi ro C/O, trị giá và điều kiện chuyên ngành...</div>`;
+      lucide.createIcons();
+      btn.disabled = true;
+
+      const discrepancies = currentShipment.auditResults.filter(r => r.severity !== 'PASS');
+      const prompt = `Bạn là Trưởng phòng Xuất Nhập Khẩu & Tư vấn Hải quan giàu kinh nghiệm tại Việt Nam.
+Dưới đây là dữ liệu bộ chứng từ của lô hàng "${currentShipment.shipmentCode} - ${currentShipment.shipmentName}" (${currentShipment.direction}, Form C/O mục tiêu: ${currentShipment.targetCO}):
+${JSON.stringify(currentShipment.docs, null, 2)}
+
+Và danh sách các sai lệch/cảnh báo đã phát hiện:
+${JSON.stringify(discrepancies, null, 2)}
+
+Hãy viết một bản nhận định chuyên sâu ngắn gọn (khoảng 4-6 gạch đầu dòng rõ ràng bằng tiếng Việt) tập trung vào:
+1. Đánh giá tính hợp lệ của C/O (${currentShipment.targetCO}), tiêu chí xuất xứ, hóa đơn bên thứ 3 hoặc cấp sau (Issued Retroactively) có nguy cơ bị Hải quan bác C/O không?
+2. Đánh giá rủi ro kiểm tra chuyên ngành (Health Certificate, ngày cấp HC so với ngày tàu chạy B/L, hạn sử dụng, số lô).
+3. Hướng dẫn cụ thể từng bước cần yêu cầu nhà xuất khẩu / hãng tàu sửa chứng từ nào trước khi truyền tờ khai hải quan VNACCS.`;
+
+      try {
+        const payload = {
+          contents: [{ role: 'user', parts: [{ text: prompt }] }]
+        };
+        const responseText = await callGeminiWithRetry(payload);
+        currentShipment.aiCommentary = responseText;
+
+        // Format markdown bullets nicely to HTML
+        const formatted = responseText
+          .split('\n')
+          .filter(line => line.trim() !== '')
+          .map(line => `<p class="leading-relaxed">${line.replace(/\*\*(.*?)\*\*/g, '<strong class="text-white font-semibold">$1</strong>')}</p>`)
+          .join('');
+
+        content.innerHTML = formatted;
+        showToast('Đã hoàn tất phân tích chuyên sâu từ AI!', 'success');
+      } catch (err) {
+        content.innerHTML = `<p class="text-rose-300">Không thể kết nối AI lúc này. Vui lòng kiểm tra kết quả đối chiếu chi tiết ở bảng bên dưới.</p>`;
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    // =========================================================================
+    // 6. STEP 2: STRUCTURED DATA EDITOR RENDERING
+    // =========================================================================
+    const FIELD_LABELS = {
+      docNo: 'Số chứng từ (Doc No.)',
+      docDate: 'Ngày chứng từ',
+      onboardDate: 'Ngày tàu chạy (On-board Date)',
+      issueDate: 'Ngày cấp (Issue Date)',
+      vesselDate: 'Ngày khởi hành trên C/O',
+      shipper: 'Người xuất khẩu (Shipper / Exporter)',
+      exporter: 'Người xuất khẩu (Exporter)',
+      consignee: 'Người nhập khẩu (Consignee)',
+      notifyParty: 'Bên nhận thông báo (Notify Party)',
+      incoterms: 'Điều kiện giao hàng (Incoterms)',
+      pol: 'Cảng xếp hàng (POL)',
+      pod: 'Cảng dỡ hàng (POD)',
+      vesselVoyage: 'Tên tàu / Số chuyến (Vessel/Voyage)',
+      containerSeal: 'Số Container / Số Seal',
+      freightTerm: 'Điều kiện cước (Freight)',
+      goodsDesc: 'Mô tả hàng hóa (Description of Goods)',
+      hsCode: 'Mã HS (HS Code)',
+      quantity: 'Tổng số lượng (Quantity)',
+      unit: 'Đơn vị tính (Unit)',
+      unitPrice: 'Đơn giá (Unit Price)',
+      totalAmount: 'Tổng trị giá (Total Amount)',
+      fobValue: 'Trị giá FOB trên C/O',
+      currency: 'Đồng tiền thanh toán (Currency)',
+      tolerancePct: 'Dung sai hợp đồng (%)',
+      paymentTerms: 'Điều khoản thanh toán',
+      originCountry: 'Nước xuất xứ (Country of Origin)',
+      netWeight: 'Trọng lượng tịnh (Net Weight - KG)',
+      grossWeight: 'Trọng lượng cả bì (Gross Weight - KG)',
+      cbm: 'Thể tích (CBM - m³)',
+      batchNo: 'Số lô sản xuất (Batch / Lot No.)',
+      mfgDate: 'Ngày sản xuất (MFG Date)',
+      expDate: 'Hạn sử dụng (EXP Date)',
+      coForm: 'Mẫu C/O (Form D, E, AK, EUR.1...)',
+      originCriterion: 'Tiêu chí xuất xứ (WO, PE, RVC 40%, CTH...)',
+      invoiceRefNo: 'Số Invoice tham chiếu trên C/O',
+      invoiceRefDate: 'Ngày Invoice tham chiếu trên C/O',
+      isThirdParty: 'Hóa đơn bên thứ 3 (Third-Party Invoicing)',
+      isRetroactive: 'Cấp sau ngày tàu chạy (Issued Retroactively)',
+      issuingAuthority: 'Cơ quan cấp giấy phép / HC',
+      healthAttestation: 'Nội dung chứng nhận y tế / Chuyên ngành'
+    };
+
+    function renderDocEditor() {
+      const tabsContainer = document.getElementById('doc-editor-tabs');
+      tabsContainer.innerHTML = DOC_TYPES.map(doc => {
+        const isActive = doc.key === activeEditorDoc;
+        const hasDocNo = Boolean(currentShipment.docs[doc.key]?.docNo);
+        return `
+          <button onclick="selectEditorDoc('${doc.key}')" class="px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center gap-2 whitespace-nowrap transition cursor-pointer ${
+            isActive
+              ? 'bg-navy-900 text-white shadow-sm'
+              : 'bg-white text-slate-600 hover:bg-slate-100 border border-slate-200'
+          }">
+            <i data-lucide="${doc.icon}" class="w-4 h-4"></i>
+            <span>${doc.shortName}</span>
+            ${hasDocNo ? `<span class="w-2 h-2 rounded-full bg-emerald-400"></span>` : ''}
+          </button>
+        `;
+      }).join('');
+
+      const docObj = currentShipment.docs[activeEditorDoc];
+      const docMeta = DOC_TYPES.find(d => d.key === activeEditorDoc);
+      const formContainer = document.getElementById('doc-editor-form-container');
+
+      const fieldsHtml = Object.keys(docObj).map(fieldKey => {
+        const label = FIELD_LABELS[fieldKey] || fieldKey;
+        const val = docObj[fieldKey] ?? '';
+        const isWide = ['shipper', 'exporter', 'consignee', 'notifyParty', 'goodsDesc', 'healthAttestation'].includes(fieldKey);
+
+        if (fieldKey === 'isThirdParty' || fieldKey === 'isRetroactive') {
+          return `
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1.5">${label}</label>
+              <select onchange="updateDocField('${activeEditorDoc}', '${fieldKey}', this.value)" class="w-full px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:border-blue-500">
+                <option value="NO" ${val === 'NO' ? 'selected' : ''}>NO (Không)</option>
+                <option value="YES" ${val === 'YES' ? 'selected' : ''}>YES (Có đánh dấu)</option>
+              </select>
+            </div>
+          `;
+        }
+
+        return `
+          <div class="${isWide ? 'md:col-span-2 lg:col-span-3' : ''}">
+            <label class="block text-xs font-semibold text-slate-600 mb-1.5">${label}</label>
+            <input type="text" value="${String(val).replace(/"/g, '&quot;')}" oninput="updateDocField('${activeEditorDoc}', '${fieldKey}', this.value)" class="w-full px-3 py-2 text-sm text-slate-800 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 font-medium">
+          </div>
+        `;
+      }).join('');
+
+      formContainer.innerHTML = `
+        <div class="flex items-center justify-between pb-4 mb-5 border-b border-slate-100">
+          <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-${docMeta.color}-50 text-${docMeta.color}-600 flex items-center justify-center">
+              <i data-lucide="${docMeta.icon}" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <h4 class="font-bold text-base text-slate-800">${docMeta.fullName}</h4>
+              <p class="text-xs text-slate-500">${docMeta.desc}</p>
+            </div>
+          </div>
+          <span class="text-xs font-mono text-slate-400">Mã tab: ${docMeta.shortName}</span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          ${fieldsHtml}
+        </div>
+      `;
+      lucide.createIcons();
+    }
+
+    window.selectEditorDoc = function(docKey) {
+      activeEditorDoc = docKey;
+      renderDocEditor();
+    };
+
+    window.updateDocField = function(docKey, fieldKey, value) {
+      currentShipment.docs[docKey][fieldKey] = value;
+      currentShipment.updatedAt = Date.now();
+    };
+
+    // =========================================================================
+    // 7. DETERMINISTIC CROSS-CHECK & CUSTOMS RULE ENGINE
+    // =========================================================================
+    function normStr(str) {
+      return String(str || '').trim().toUpperCase().replace(/\s+/g, ' ');
+    }
+
+    function parseNum(val) {
+      if (val === null || val === undefined || val === '') return NaN;
+      const cleaned = String(val).replace(/[^0-9.-]/g, '');
+      return parseFloat(cleaned);
+    }
+
+    function parseDateSafe(dateStr) {
+      if (!dateStr) return null;
+      const d = new Date(dateStr);
+      return isNaN(d.getTime()) ? null : d;
+    }
+
+    window.runFullAuditEngine = function(navigateToStep3 = true) {
+      const { sale, inv, pl, bl, co, hc } = currentShipment.docs;
+      const results = [];
+
+      const addCheck = (group, item, docsCompared, valuesText, severity, analysis) => {
+        results.push({
+          id: 'chk-' + (results.length + 1),
+          group,
+          item,
+          docsCompared,
+          valuesText,
+          severity, // 'CRITICAL' | 'WARNING' | 'PASS'
+          analysis
+        });
+      };
+
+      // --- 1. PHÁP NHÂN (SHIPPER & CONSIGNEE) ---
+      const shippers = [
+        { name: 'SALE', val: sale.shipper },
+        { name: 'INV', val: inv.shipper },
+        { name: 'PL', val: pl.shipper },
+        { name: 'B/L', val: bl.shipper },
+        { name: 'C/O', val: co.exporter },
+        { name: 'HC', val: hc.exporter }
+      ].filter(x => x.val);
+
+      if (shippers.length >= 2) {
+        const uniqueShippers = [...new Set(shippers.map(s => normStr(s.val)))];
+        const valSummary = shippers.map(s => `${s.name}: ${s.val}`).join(' | ');
+        if (uniqueShippers.length === 1) {
+          addCheck('Pháp nhân', 'Tên & Địa chỉ Shipper/Exporter', shippers.map(s => s.name).join(' ↔ '), valSummary, 'PASS', 'Đồng nhất hoàn toàn trên tất cả chứng từ.');
+        } else {
+          // Check if third-party invoicing explains difference between INV and C/O
+          if (co.isThirdParty === 'YES' && normStr(bl.shipper) === normStr(co.exporter) && normStr(inv.shipper) !== normStr(co.exporter)) {
+            addCheck('Pháp nhân', 'Tên Shipper (Hóa đơn bên thứ 3)', 'INV ↔ B/L ↔ C/O', valSummary, 'WARNING', 'Phát hiện chênh lệch tên Shipper giữa INV và C/O/B/L do áp dụng Third-Party Invoicing. Cần kiểm tra kỹ Ô số 10 & Ô số 13 trên C/O.');
+          } else {
+            addCheck('Pháp nhân', 'Tên & Địa chỉ Shipper/Exporter', shippers.map(s => s.name).join(' ↔ '), valSummary, 'CRITICAL', 'Tên người xuất khẩu không đồng nhất giữa các chứng từ. Nguy cơ bị bác C/O hoặc vướng thủ tục thông quan.');
+          }
+        }
+      }
+
+      const consignees = [
+        { name: 'SALE', val: sale.consignee },
+        { name: 'INV', val: inv.consignee },
+        { name: 'PL', val: pl.consignee },
+        { name: 'B/L', val: bl.consignee },
+        { name: 'C/O', val: co.consignee },
+        { name: 'HC', val: hc.consignee }
+      ].filter(x => x.val);
+
+      if (consignees.length >= 2) {
+        const uniqueCons = [...new Set(consignees.map(c => normStr(c.val)))];
+        const valSummary = consignees.map(c => `${c.name}: ${c.val}`).join(' | ');
+        if (uniqueCons.length === 1) {
+          addCheck('Pháp nhân', 'Tên & Địa chỉ Consignee', consignees.map(c => c.name).join(' ↔ '), valSummary, 'PASS', 'Thông tin người nhận hàng trùng khớp 100%.');
+        } else {
+          addCheck('Pháp nhân', 'Tên & Địa chỉ Consignee', consignees.map(c => c.name).join(' ↔ '), valSummary, 'CRITICAL', 'Sai lệch thông tin Consignee giữa các chứng từ! Cần phát hành thư tu chỉnh (Amendment) ngay.');
+        }
+      }
+
+      // --- 2. HÀNH TRÌNH & VẬN TẢI (POL, POD, INCOTERMS) ---
+      const pols = [
+        { name: 'SALE', val: sale.pol },
+        { name: 'INV', val: inv.pol },
+        { name: 'B/L', val: bl.pol },
+        { name: 'C/O', val: co.pol }
+      ].filter(x => x.val);
+
+      if (pols.length >= 2) {
+        const uniquePol = [...new Set(pols.map(p => normStr(p.val)))];
+        const summary = pols.map(p => `${p.name}: ${p.val}`).join(' | ');
+        if (uniquePol.length === 1) {
+          addCheck('Vận tải', 'Cảng xếp hàng (POL)', pols.map(p => p.name).join(' ↔ '), summary, 'PASS', 'Cảng xếp hàng đồng nhất.');
+        } else {
+          addCheck('Vận tải', 'Cảng xếp hàng (POL)', pols.map(p => p.name).join(' ↔ '), summary, 'CRITICAL', 'Cảng xếp hàng (POL) bị lệch giữa hợp đồng/hóa đơn và vận đơn/C/O.');
+        }
+      }
+
+      const pods = [
+        { name: 'SALE', val: sale.pod },
+        { name: 'INV', val: inv.pod },
+        { name: 'B/L', val: bl.pod },
+        { name: 'C/O', val: co.pod }
+      ].filter(x => x.val);
+
+      if (pods.length >= 2) {
+        const uniquePod = [...new Set(pods.map(p => normStr(p.val)))];
+        const summary = pods.map(p => `${p.name}: ${p.val}`).join(' | ');
+        if (uniquePod.length === 1) {
+          addCheck('Vận tải', 'Cảng dỡ hàng (POD)', pods.map(p => p.name).join(' ↔ '), summary, 'PASS', 'Cảng đích (POD) trùng khớp.');
+        } else {
+          addCheck('Vận tải', 'Cảng dỡ hàng (POD)', pods.map(p => p.name).join(' ↔ '), summary, 'CRITICAL', 'Cảng dỡ hàng (POD) không khớp, có thể dẫn đến sai tuyến vận chuyển hoặc sai cảng trên C/O.');
+        }
+      }
+
+      if (sale.incoterms && inv.incoterms) {
+        if (normStr(sale.incoterms) === normStr(inv.incoterms)) {
+          addCheck('Thương mại', 'Điều kiện Incoterms', 'SALE ↔ INV', `SALE: ${sale.incoterms} | INV: ${inv.incoterms}`, 'PASS', 'Điều kiện giao hàng Incoterms khớp với hợp đồng.');
+        } else {
+          addCheck('Thương mại', 'Điều kiện Incoterms', 'SALE ↔ INV', `SALE: ${sale.incoterms} | INV: ${inv.incoterms}`, 'CRITICAL', 'Sai lệch điều kiện Incoterms giữa Hợp đồng và Invoice! Ảnh hưởng trực tiếp đến trị giá tính thuế hải quan.');
+        }
+      }
+
+      // --- 3. SỐ LƯỢNG, TRỌNG LƯỢNG & THỂ TÍCH ---
+      const qtys = [
+        { name: 'SALE', val: parseNum(sale.quantity), raw: `${sale.quantity} ${sale.unit}` },
+        { name: 'INV', val: parseNum(inv.quantity), raw: `${inv.quantity} ${inv.unit}` },
+        { name: 'PL', val: parseNum(pl.quantity), raw: `${pl.quantity} ${pl.unit}` },
+        { name: 'B/L', val: parseNum(bl.quantity), raw: `${bl.quantity} ${bl.unit}` },
+        { name: 'HC', val: parseNum(hc.quantity), raw: `${hc.quantity} ${hc.unit}` }
+      ].filter(x => !isNaN(x.val));
+
+      if (qtys.length >= 2) {
+        const uniqueQ = [...new Set(qtys.map(q => q.val))];
+        const summary = qtys.map(q => `${q.name}: ${q.raw}`).join(' | ');
+        if (uniqueQ.length === 1) {
+          addCheck('Số lượng & Trọng lượng', 'Tổng số lượng kiện/hàng', qtys.map(q => q.name).join(' ↔ '), summary, 'PASS', 'Tổng số lượng hàng hóa khớp tuyệt đối trên toàn bộ bộ chứng từ.');
+        } else {
+          addCheck('Số lượng & Trọng lượng', 'Tổng số lượng kiện/hàng', qtys.map(q => q.name).join(' ↔ '), summary, 'CRITICAL', 'Chênh lệch số lượng kiện/đơn vị hàng hóa! Hải quan sẽ dừng thông quan để kiểm hóa thực tế.');
+        }
+      }
+
+      const gws = [
+        { name: 'PL', val: parseNum(pl.grossWeight) },
+        { name: 'B/L', val: parseNum(bl.grossWeight) },
+        { name: 'C/O', val: parseNum(co.grossWeight) },
+        { name: 'HC', val: parseNum(hc.grossWeight) }
+      ].filter(x => !isNaN(x.val));
+
+      if (gws.length >= 2) {
+        const uniqueGW = [...new Set(gws.map(g => g.val))];
+        const summary = gws.map(g => `${g.name}: ${g.val} KG`).join(' | ');
+        if (uniqueGW.length === 1) {
+          addCheck('Số lượng & Trọng lượng', 'Trọng lượng cả bì (Gross Weight)', gws.map(g => g.name).join(' ↔ '), summary, 'PASS', 'Gross Weight trùng khớp 100% giữa PL, B/L, C/O và HC.');
+        } else {
+          addCheck('Số lượng & Trọng lượng', 'Trọng lượng cả bì (Gross Weight)', gws.map(g => g.name).join(' ↔ '), summary, 'CRITICAL', 'Sai lệch Gross Weight giữa các chứng từ! Đây là lỗi phổ biến nhất khiến C/O bị từ chối hoặc phải sửa Manifest.');
+        }
+      }
+
+      const nwPL = parseNum(pl.netWeight);
+      const gwPL = parseNum(pl.grossWeight);
+      if (!isNaN(nwPL) && !isNaN(gwPL)) {
+        if (nwPL <= gwPL) {
+          addCheck('Số lượng & Trọng lượng', 'Logic Net Weight ≤ Gross Weight', 'PL', `NW: ${nwPL} KG ≤ GW: ${gwPL} KG`, 'PASS', 'Trọng lượng tịnh nhỏ hơn trọng lượng cả bì, hợp lệ.');
+        } else {
+          addCheck('Số lượng & Trọng lượng', 'Logic Net Weight ≤ Gross Weight', 'PL', `NW: ${nwPL} KG > GW: ${gwPL} KG`, 'CRITICAL', 'Lỗi logic nghiêm trọng: Net Weight lớn hơn Gross Weight trên Packing List!');
+        }
+      }
+
+      // --- 4. TRỊ GIÁ & TIỀN TỆ ---
+      const amtSale = parseNum(sale.totalAmount);
+      const amtInv = parseNum(inv.totalAmount);
+      if (!isNaN(amtSale) && !isNaN(amtInv)) {
+        const tol = parseNum(sale.tolerancePct) || 0;
+        const diffPct = Math.abs(amtInv - amtSale) / amtSale * 100;
+        const summary = `SALE: ${amtSale.toLocaleString()} ${sale.currency} | INV: ${amtInv.toLocaleString()} ${inv.currency} (Lệch ${diffPct.toFixed(2)}%)`;
+        if (normStr(sale.currency) !== normStr(inv.currency)) {
+          addCheck('Trị giá & Thanh toán', 'Đồng tiền thanh toán', 'SALE ↔ INV', summary, 'CRITICAL', 'Sai loại tiền tệ giữa Hợp đồng và Invoice.');
+        } else if (diffPct === 0) {
+          addCheck('Trị giá & Thanh toán', 'Tổng trị giá thanh toán', 'SALE ↔ INV', summary, 'PASS', 'Trị giá Invoice khớp 100% với Hợp đồng.');
+        } else if (diffPct <= tol) {
+          addCheck('Trị giá & Thanh toán', 'Tổng trị giá thanh toán (Trong dung sai)', 'SALE ↔ INV', summary, 'WARNING', `Trị giá lệch ${diffPct.toFixed(2)}% nhưng vẫn nằm trong dung sai ±${tol}% của hợp đồng.`);
+        } else {
+          addCheck('Trị giá & Thanh toán', 'Tổng trị giá thanh toán', 'SALE ↔ INV', summary, 'CRITICAL', `Trị giá Invoice vượt ngoài dung sai ±${tol}% so với Hợp đồng! Cần làm Phụ lục hợp đồng (Appendix).`);
+        }
+      }
+
+      // --- 5. MÃ HS & MÔ TẢ HÀNG HÓA ---
+      const hsList = [
+        { name: 'SALE', val: String(sale.hsCode || '').replace(/\D/g, '') },
+        { name: 'INV', val: String(inv.hsCode || '').replace(/\D/g, '') },
+        { name: 'C/O', val: String(co.hsCode || '').replace(/\D/g, '') },
+        { name: 'HC', val: String(hc.hsCode || '').replace(/\D/g, '') }
+      ].filter(x => x.val.length >= 4);
+
+      if (hsList.length >= 2) {
+        const hs6 = hsList.map(h => h.val.slice(0, 6));
+        const uniqueHs6 = [...new Set(hs6)];
+        const summary = hsList.map(h => `${h.name}: ${h.val}`).join(' | ');
+        if (uniqueHs6.length === 1) {
+          addCheck('Phân loại hàng hóa', 'Mã HS Code (6 số quốc tế)', hsList.map(h => h.name).join(' ↔ '), summary, 'PASS', '6 số đầu mã HS đồng nhất trên tất cả chứng từ.');
+        } else {
+          addCheck('Phân loại hàng hóa', 'Mã HS Code (6 số quốc tế)', hsList.map(h => h.name).join(' ↔ '), summary, 'CRITICAL', 'Sai lệch 6 số đầu mã HS Code giữa Invoice, C/O và HC! Rủi ro cao bị bác ưu đãi thuế C/O.');
+        }
+      }
+
+      // --- 6. KIỂM TRA CHUYÊN SÂU TIÊU CHÍ XUẤT XỨ C/O ---
+      if (co.docNo || co.coForm) {
+        // 6.1 Form C/O vs Target Form
+        if (currentShipment.targetCO && co.coForm) {
+          if (normStr(co.coForm).includes(normStr(currentShipment.targetCO))) {
+            addCheck('Tiêu chí xuất xứ C/O', 'Loại Form C/O áp dụng', 'C/O ↔ Mục tiêu FTA', `C/O: ${co.coForm} | Mục tiêu: ${currentShipment.targetCO}`, 'PASS', `Đúng mẫu C/O ${currentShipment.targetCO} để hưởng thuế suất ưu đãi đặc biệt.`);
+          } else {
+            addCheck('Tiêu chí xuất xứ C/O', 'Loại Form C/O áp dụng', 'C/O ↔ Mục tiêu FTA', `C/O: ${co.coForm} | Mục tiêu: ${currentShipment.targetCO}`, 'CRITICAL', `Sai mẫu C/O! Hồ sơ yêu cầu ${currentShipment.targetCO} nhưng chứng từ cấp ${co.coForm}.`);
+          }
+        }
+
+        // 6.2 Origin Criterion Validation (WO, PE, RVC, CTH, CTSH)
+        const crit = normStr(co.originCriterion);
+        if (crit) {
+          const validPatterns = /^(WO|PE|RVC|CTH|CTSH|CC|PSR|QVC)/;
+          if (validPatterns.test(crit)) {
+            if (crit.includes('RVC')) {
+              const rvcNum = parseNum(crit);
+              if (!isNaN(rvcNum) && rvcNum < 40) {
+                addCheck('Tiêu chí xuất xứ C/O', 'Hàm lượng giá trị khu vực (RVC)', 'C/O (Ô số 8)', `Tiêu chí ghi nhận: ${co.originCriterion}`, 'CRITICAL', `Hàm lượng RVC (${rvcNum}%) thấp hơn ngưỡng tối thiểu 40% theo quy tắc xuất xứ FTA thông thường!`);
+              } else {
+                addCheck('Tiêu chí xuất xứ C/O', 'Tiêu chí xuất xứ trên Ô số 8', 'C/O (Ô số 8)', `Tiêu chí: ${co.originCriterion}`, 'PASS', 'Tiêu chí xuất xứ hợp lệ theo quy tắc FTA.');
+              }
+            } else {
+              addCheck('Tiêu chí xuất xứ C/O', 'Tiêu chí xuất xứ trên Ô số 8', 'C/O (Ô số 8)', `Tiêu chí: ${co.originCriterion}`, 'PASS', 'Ký hiệu tiêu chí xuất xứ chuẩn xác.');
+            }
+          } else {
+            addCheck('Tiêu chí xuất xứ C/O', 'Tiêu chí xuất xứ trên Ô số 8', 'C/O (Ô số 8)', `Tiêu chí: ${co.originCriterion}`, 'WARNING', 'Ký hiệu tiêu chí xuất xứ không theo chuẩn thông thường (WO, PE, RVC 40%, CTH...). Cần đối chiếu lại PSR của mặt hàng.');
+          }
+        } else {
+          addCheck('Tiêu chí xuất xứ C/O', 'Tiêu chí xuất xứ trên Ô số 8', 'C/O (Ô số 8)', 'Trống', 'CRITICAL', 'Thiếu thông tin tiêu chí xuất xứ tại Ô số 8 trên C/O.');
+        }
+
+        // 6.3 Invoice Reference on C/O
+        if (co.invoiceRefNo && inv.docNo) {
+          if (normStr(co.invoiceRefNo) === normStr(inv.docNo)) {
+            addCheck('Tiêu chí xuất xứ C/O', 'Số Invoice tham chiếu (Ô số 10)', 'C/O ↔ INV', `C/O: ${co.invoiceRefNo} | INV: ${inv.docNo}`, 'PASS', 'Số hóa đơn thương mại trên C/O khớp với Commercial Invoice.');
+          } else {
+            addCheck('Tiêu chí xuất xứ C/O', 'Số Invoice tham chiếu (Ô số 10)', 'C/O ↔ INV', `C/O: ${co.invoiceRefNo} | INV: ${inv.docNo}`, 'CRITICAL', 'Số Invoice trên Ô số 10 của C/O không khớp với số Commercial Invoice nộp hải quan!');
+          }
+        }
+
+        // 6.4 Retroactive Issuance Rule (> 3 days after B/L On-board date)
+        const dBL = parseDateSafe(bl.onboardDate);
+        const dCO = parseDateSafe(co.issueDate);
+        if (dBL && dCO) {
+          const diffDays = Math.floor((dCO - dBL) / (1000 * 60 * 60 * 24));
+          if (diffDays > 3 && co.isRetroactive !== 'YES') {
+            addCheck('Tiêu chí xuất xứ C/O', 'Quy tắc Cấp sau (Issued Retroactively)', 'C/O ↔ B/L', `B/L On-board: ${bl.onboardDate} | Ngày cấp C/O: ${co.issueDate} (Sau ${diffDays} ngày)`, 'CRITICAL', `C/O cấp sau ngày tàu chạy ${diffDays} ngày (> 3 ngày) nhưng KHÔNG đánh dấu "Issued Retroactively" trên Ô số 13! Hải quan sẽ từ chối C/O.`);
+          } else if (diffDays > 3 && co.isRetroactive === 'YES') {
+            addCheck('Tiêu chí xuất xứ C/O', 'Quy tắc Cấp sau (Issued Retroactively)', 'C/O ↔ B/L', `Cấp sau ${diffDays} ngày & Đã tích Issued Retroactively`, 'PASS', 'C/O cấp sau quá 3 ngày và đã có dấu tích hợp lệ.');
+          } else {
+            addCheck('Tiêu chí xuất xứ C/O', 'Thời hạn cấp C/O so với ngày tàu chạy', 'C/O ↔ B/L', `B/L: ${bl.onboardDate} | C/O: ${co.issueDate}`, 'PASS', 'Thời gian cấp C/O hợp lệ.');
+          }
+        }
+
+        // 6.5 FOB Value on C/O vs Invoice
+        const fobCO = parseNum(co.fobValue);
+        if (!isNaN(fobCO) && !isNaN(amtInv)) {
+          if (normStr(inv.incoterms).startsWith('FOB') && fobCO !== amtInv) {
+            addCheck('Tiêu chí xuất xứ C/O', 'Đối chiếu trị giá FOB trên C/O', 'C/O (Ô số 9) ↔ INV', `FOB C/O: ${fobCO} | INV (FOB): ${amtInv}`, 'CRITICAL', 'Điều kiện giao hàng là FOB nhưng trị giá FOB trên C/O lệch với tổng tiền Invoice!');
+          } else if (!normStr(inv.incoterms).startsWith('FOB') && fobCO > amtInv) {
+            addCheck('Tiêu chí xuất xứ C/O', 'Logic trị giá FOB trên C/O', 'C/O (Ô số 9) ↔ INV', `FOB C/O: ${fobCO} > INV (${inv.incoterms}): ${amtInv}`, 'CRITICAL', `Trị giá FOB trên C/O lớn hơn trị giá ${inv.incoterms} trên Invoice (vô lý về cấu thành cước/bảo hiểm).`);
+          } else {
+            addCheck('Tiêu chí xuất xứ C/O', 'Trị giá FOB trên Ô số 9 C/O', 'C/O (Ô số 9) ↔ INV', `FOB C/O: ${fobCO} ${co.currency} | INV: ${amtInv} ${inv.currency}`, 'PASS', 'Trị giá FOB trên C/O hợp lý so với trị giá Invoice.');
+          }
+        }
+      }
+
+      // --- 7. ĐIỀU KIỆN CHUYÊN NGÀNH & HEALTH CERTIFICATE (HC) ---
+      if (hc.docNo || hc.issueDate) {
+        // 7.1 HC Issue Date must be <= B/L On-board Date
+        const dHC = parseDateSafe(hc.issueDate);
+        const dBL = parseDateSafe(bl.onboardDate);
+        if (dHC && dBL) {
+          if (dHC <= dBL) {
+            addCheck('Điều kiện chuyên ngành (HC)', 'Ngày cấp HC so với ngày xếp hàng B/L', 'HC ↔ B/L', `Ngày cấp HC: ${hc.issueDate} ≤ On-board B/L: ${bl.onboardDate}`, 'PASS', 'Health Certificate được cấp trước/trong ngày hàng lên tàu, đảm bảo điều kiện kiểm dịch/ATTP.');
+          } else {
+            const lateDays = Math.ceil((dHC - dBL) / (1000 * 60 * 60 * 24));
+            addCheck('Điều kiện chuyên ngành (HC)', 'Ngày cấp HC so với ngày xếp hàng B/L', 'HC ↔ B/L', `Ngày cấp HC: ${hc.issueDate} > On-board B/L: ${bl.onboardDate} (Trễ ${lateDays} ngày)`, 'CRITICAL', `LỖI NGHIÊM TRỌNG: Health Certificate cấp SAU ngày tàu chạy ${lateDays} ngày! Hàng thực phẩm/động thực vật có thể bị buộc tái xuất.`);
+          }
+        }
+
+        // 7.2 Batch/Lot Number match between PL and HC
+        if (pl.batchNo && hc.batchNo) {
+          if (normStr(pl.batchNo) === normStr(hc.batchNo)) {
+            addCheck('Điều kiện chuyên ngành (HC)', 'Số lô sản xuất (Batch / Lot No.)', 'PL ↔ HC', `PL: ${pl.batchNo} | HC: ${hc.batchNo}`, 'PASS', 'Số lô sản xuất trên HC khớp hoàn toàn với Packing List.');
+          } else {
+            addCheck('Điều kiện chuyên ngành (HC)', 'Số lô sản xuất (Batch / Lot No.)', 'PL ↔ HC', `PL: ${pl.batchNo} | HC: ${hc.batchNo}`, 'CRITICAL', 'Sai lệch số Batch/Lot giữa Packing List và Health Certificate! Cơ quan kiểm tra chuyên ngành sẽ từ chối cấp thông báo đạt chuẩn.');
+          }
+        }
+
+        // 7.3 MFG & EXP Dates match & Shelf-life check
+        if (pl.expDate && hc.expDate) {
+          if (normStr(pl.expDate) === normStr(hc.expDate)) {
+            addCheck('Điều kiện chuyên ngành (HC)', 'Hạn sử dụng (EXP Date)', 'PL ↔ HC', `PL: ${pl.expDate} | HC: ${hc.expDate}`, 'PASS', 'Hạn sử dụng đồng nhất giữa PL và HC.');
+          } else {
+            addCheck('Điều kiện chuyên ngành (HC)', 'Hạn sử dụng (EXP Date)', 'PL ↔ HC', `PL: ${pl.expDate} | HC: ${hc.expDate}`, 'CRITICAL', 'Hạn sử dụng ghi trên HC không khớp với Packing List!');
+          }
+        }
+
+        const expD = parseDateSafe(hc.expDate || pl.expDate);
+        if (expD) {
+          const daysRemaining = Math.floor((expD - new Date()) / (1000 * 60 * 60 * 24));
+          if (daysRemaining < 0) {
+            addCheck('Điều kiện chuyên ngành (HC)', 'Kiểm tra thời hạn sử dụng còn lại', 'HC / PL', `EXP: ${hc.expDate || pl.expDate} (Đã hết hạn)`, 'CRITICAL', 'Hàng hóa đã hết hạn sử dụng!');
+          } else if (daysRemaining < 180) {
+            addCheck('Điều kiện chuyên ngành (HC)', 'Kiểm tra thời hạn sử dụng còn lại', 'HC / PL', `EXP: ${hc.expDate || pl.expDate} (Còn ~${daysRemaining} ngày)`, 'WARNING', `Hạn sử dụng còn dưới 6 tháng (${daysRemaining} ngày). Cần kiểm tra quy định shelf-life tối thiểu của nước nhập khẩu.`);
+          } else {
+            addCheck('Điều kiện chuyên ngành (HC)', 'Kiểm tra thời hạn sử dụng còn lại', 'HC / PL', `EXP: ${hc.expDate || pl.expDate} (Còn ${daysRemaining} ngày)`, 'PASS', 'Thời hạn sử dụng còn dài, đảm bảo lưu thông.');
+          }
+        }
+      }
+
+      currentShipment.auditResults = results;
+      currentShipment.updatedAt = Date.now();
+
+      // Update error count badge on Tab 3
+      const critCount = results.filter(r => r.severity === 'CRITICAL').length;
+      const errBadge = document.getElementById('badge-error-count');
+      if (critCount > 0) {
+        errBadge.textContent = critCount;
+        errBadge.classList.remove('hidden');
+      } else {
+        errBadge.classList.add('hidden');
+      }
+
+      updateOverallStatusBadge();
+      if (navigateToStep3) {
+        switchStep(3);
+        showToast(`Đã hoàn tất đối chiếu ${results.length} tiêu chí nghiệp vụ!`, critCount > 0 ? 'warning' : 'success');
+      }
+    };
+
+    // =========================================================================
+    // 8. STEP 3: RENDER AUDIT DASHBOARD & MATRIX
+    // =========================================================================
+    function renderAuditDashboard() {
+      const results = currentShipment.auditResults || [];
+      const total = results.length;
+      const critical = results.filter(r => r.severity === 'CRITICAL').length;
+      const warning = results.filter(r => r.severity === 'WARNING').length;
+      const pass = results.filter(r => r.severity === 'PASS').length;
+      const passRate = total > 0 ? Math.round((pass / total) * 100) : 0;
+
+      document.getElementById('kpi-total').textContent = total;
+      document.getElementById('kpi-critical').textContent = critical;
+      document.getElementById('kpi-warning').textContent = warning;
+      document.getElementById('kpi-pass-rate').textContent = `${passRate}%`;
+      document.getElementById('kpi-pass-count').textContent = `${pass}/${total} tiêu chí trùng khớp 100%`;
+      document.getElementById('audit-timestamp').textContent = `Cập nhật: ${new Date().toLocaleTimeString('vi-VN')}`;
+
+      if (currentShipment.aiCommentary) {
+        const box = document.getElementById('ai-advisory-box');
+        const content = document.getElementById('ai-advisory-content');
+        box.classList.remove('hidden');
+        content.innerHTML = currentShipment.aiCommentary
+          .split('\n')
+          .filter(l => l.trim() !== '')
+          .map(l => `<p>${l.replace(/\*\*(.*?)\*\*/g, '<strong class="text-white font-semibold">$1</strong>')}</p>`)
+          .join('');
+      } else {
+        document.getElementById('ai-advisory-box').classList.add('hidden');
+      }
+
+      renderAuditTable();
+      renderMatrixComparison();
+    }
+
+    window.setAuditFilter = function(filter) {
+      activeAuditFilter = filter;
+      document.querySelectorAll('.audit-filter-btn').forEach(btn => {
+        btn.classList.remove('ring-2', 'ring-offset-1', 'ring-blue-500');
+      });
+      document.getElementById(`filter-${filter}`).classList.add('ring-2', 'ring-offset-1', 'ring-blue-500');
+      renderAuditTable();
+    };
+
+    window.renderAuditTable = function() {
+      const tbody = document.getElementById('audit-results-tbody');
+      const searchVal = normStr(document.getElementById('audit-search-input').value);
+      let list = currentShipment.auditResults || [];
+
+      if (activeAuditFilter !== 'ALL') {
+        list = list.filter(r => r.severity === activeAuditFilter);
+      }
+      if (searchVal) {
+        list = list.filter(r =>
+          normStr(r.group).includes(searchVal) ||
+          normStr(r.item).includes(searchVal) ||
+          normStr(r.valuesText).includes(searchVal) ||
+          normStr(r.analysis).includes(searchVal)
+        );
+      }
+
+      if (list.length === 0) {
+        tbody.innerHTML = `
+          <tr>
+            <td colspan="5" class="py-10 text-center text-slate-400 text-xs">
+              Không có tiêu chí nào khớp với bộ lọc hiện tại.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+
+      tbody.innerHTML = list.map(row => {
+        let badge = '';
+        let rowBg = '';
+        if (row.severity === 'CRITICAL') {
+          badge = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-rose-100 text-rose-700 border border-rose-200"><i data-lucide="alert-octagon" class="w-3.5 h-3.5"></i> Lỗi nặng</span>`;
+          rowBg = 'bg-rose-50/25 hover:bg-rose-50/50';
+        } else if (row.severity === 'WARNING') {
+          badge = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-200"><i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i> Cảnh báo</span>`;
+          rowBg = 'bg-amber-50/25 hover:bg-amber-50/50';
+        } else {
+          badge = `<span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-emerald-100 text-emerald-700 border border-emerald-200"><i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> Khớp chuẩn</span>`;
+          rowBg = 'hover:bg-slate-50';
+        }
+
+        return `
+          <tr class="${rowBg} transition">
+            <td class="py-3.5 px-4 align-top">${badge}</td>
+            <td class="py-3.5 px-4 align-top">
+              <span class="block text-[10px] font-bold uppercase tracking-wider text-slate-400">${row.group}</span>
+              <span class="font-semibold text-slate-800 text-xs sm:text-sm">${row.item}</span>
+            </td>
+            <td class="py-3.5 px-4 align-top">
+              <span class="px-2 py-1 rounded-md bg-slate-100 text-slate-700 font-mono text-[11px] font-medium">${row.docsCompared}</span>
+            </td>
+            <td class="py-3.5 px-4 align-top font-mono text-xs text-slate-700 break-words max-w-md">
+              ${row.valuesText}
+            </td>
+            <td class="py-3.5 px-4 align-top text-xs text-slate-600 leading-relaxed">
+              ${row.analysis}
+            </td>
+          </tr>
+        `;
+      }).join('');
+      lucide.createIcons();
+    };
+
+    function renderMatrixComparison() {
+      const { sale, inv, pl, bl, co, hc } = currentShipment.docs;
+      const rows = [
+        { label: 'Số chứng từ', vals: [sale.docNo, inv.docNo, pl.docNo, bl.docNo, co.docNo, hc.docNo] },
+        { label: 'Ngày chứng từ / On-board', vals: [sale.docDate, inv.docDate, pl.docDate, bl.onboardDate, co.issueDate, hc.issueDate] },
+        { label: 'Shipper / Exporter', vals: [sale.shipper, inv.shipper, pl.shipper, bl.shipper, co.exporter, hc.exporter] },
+        { label: 'Consignee', vals: [sale.consignee, inv.consignee, pl.consignee, bl.consignee, co.consignee, hc.consignee] },
+        { label: 'Cảng đi (POL) → Đích (POD)', vals: [`${sale.pol} → ${sale.pod}`, `${inv.pol} → ${inv.pod}`, '-', `${bl.pol} → ${bl.pod}`, `${co.pol} → ${co.pod}`, '-'] },
+        { label: 'Mã HS Code', vals: [sale.hsCode, inv.hsCode, '-', '-', co.hsCode, hc.hsCode] },
+        { label: 'Số lượng (Quantity)', vals: [`${sale.quantity} ${sale.unit}`, `${inv.quantity} ${inv.unit}`, `${pl.quantity} ${pl.unit}`, `${bl.quantity} ${bl.unit}`, '-', `${hc.quantity} ${hc.unit}`] },
+        { label: 'Gross Weight (KG)', vals: ['-', '-', pl.grossWeight, bl.grossWeight, co.grossWeight, hc.grossWeight] },
+        { label: 'Net Weight (KG)', vals: ['-', '-', pl.netWeight, '-', '-', hc.netWeight] },
+        { label: 'Trị giá / FOB', vals: [`${sale.totalAmount} ${sale.currency}`, `${inv.totalAmount} ${inv.currency}`, '-', '-', `FOB: ${co.fobValue} ${co.currency}`, '-'] },
+        { label: 'Tiêu chí C/O / Số Lô HC', vals: [sale.incoterms, inv.incoterms, `Lot: ${pl.batchNo}`, bl.containerSeal, `${co.coForm} (${co.originCriterion})`, `Lot: ${hc.batchNo} | EXP: ${hc.expDate}`] }
+      ];
+
+      const tbody = document.getElementById('matrix-comparison-tbody');
+      tbody.innerHTML = rows.map(r => `
+        <tr class="hover:bg-slate-50">
+          <td class="py-2.5 px-3 font-semibold text-slate-700 bg-slate-50/70 border-r border-slate-200">${r.label}</td>
+          ${r.vals.map(v => `<td class="py-2.5 px-3 text-slate-600 font-mono border-r border-slate-100">${v && v.trim() !== '→' && v.trim() !== 'FOB:' && v.trim() !== 'Lot:' ? v : '<span class="text-slate-300">—</span>'}</td>`).join('')}
+        </tr>
+      `).join('');
+    }
+
+    // =========================================================================
+    // 9. EXPORT MULTI-SHEET EXCEL REPORT (SheetJS)
+    // =========================================================================
+    window.exportAuditToExcel = function() {
+      if (!currentShipment.auditResults || currentShipment.auditResults.length === 0) {
+        runFullAuditEngine(false);
+      }
+
+      const wb = XLSX.utils.book_new();
+
+      // Sheet 1: Báo cáo tổng hợp lỗi
+      const sheet1Data = [
+        ['BÁO CÁO KIỂM TRA & ĐỐI CHIẾU CHỨNG TỪ XUẤT NHẬP KHẨU (SMARTXNK AUDIT PRO)'],
+        ['Mã lô hàng:', currentShipment.shipmentCode, 'Tên lô hàng:', currentShipment.shipmentName],
+        ['Loại hình:', currentShipment.direction, 'Form C/O mục tiêu:', currentShipment.targetCO, 'Ngày xuất báo cáo:', new Date().toLocaleString('vi-VN')],
+        [],
+        ['STT', 'Mức độ', 'Nhóm kiểm tra', 'Hạng mục đối chiếu', 'Chứng từ so sánh', 'Giá trị ghi nhận', 'Phân tích & Đề xuất xử lý']
+      ];
+
+      currentShipment.auditResults.forEach((r, idx) => {
+        const sevLabel = r.severity === 'CRITICAL' ? 'LỖI NGHIÊM TRỌNG' : (r.severity === 'WARNING' ? 'CẢNH BÁO' : 'KHỚP CHUẨN');
+        sheet1Data.push([idx + 1, sevLabel, r.group, r.item, r.docsCompared, r.valuesText, r.analysis]);
+      });
+
+      const ws1 = XLSX.utils.aoa_to_sheet(sheet1Data);
+      ws1['!cols'] = [{ wch: 6 }, { wch: 18 }, { wch: 22 }, { wch: 30 }, { wch: 20 }, { wch: 45 }, { wch: 55 }];
+      XLSX.utils.book_append_sheet(wb, ws1, 'Tong_Hop_Loi');
+
+      // Sheet 2: Đối chiếu ngang 6 chứng từ
+      const { sale, inv, pl, bl, co, hc } = currentShipment.docs;
+      const sheet2Data = [
+        ['Chỉ tiêu', 'Sales Contract', 'Commercial Invoice', 'Packing List', 'Bill of Lading', 'Certificate of Origin', 'Health Certificate'],
+        ['Số chứng từ', sale.docNo, inv.docNo, pl.docNo, bl.docNo, co.docNo, hc.docNo],
+        ['Ngày chứng từ / On-board', sale.docDate, inv.docDate, pl.docDate, bl.onboardDate, co.issueDate, hc.issueDate],
+        ['Shipper / Exporter', sale.shipper, inv.shipper, pl.shipper, bl.shipper, co.exporter, hc.exporter],
+        ['Consignee', sale.consignee, inv.consignee, pl.consignee, bl.consignee, co.consignee, hc.consignee],
+        ['Cảng xếp hàng (POL)', sale.pol, inv.pol, '', bl.pol, co.pol, ''],
+        ['Cảng dỡ hàng (POD)', sale.pod, inv.pod, '', bl.pod, co.pod, ''],
+        ['Mô tả hàng hóa', sale.goodsDesc, inv.goodsDesc, pl.goodsDesc, bl.goodsDesc, co.goodsDesc, hc.goodsDesc],
+        ['Mã HS Code', sale.hsCode, inv.hsCode, '', '', co.hsCode, hc.hsCode],
+        ['Số lượng', `${sale.quantity} ${sale.unit}`, `${inv.quantity} ${inv.unit}`, `${pl.quantity} ${pl.unit}`, `${bl.quantity} ${bl.unit}`, '', `${hc.quantity} ${hc.unit}`],
+        ['Net Weight (KG)', '', '', pl.netWeight, '', '', hc.netWeight],
+        ['Gross Weight (KG)', '', '', pl.grossWeight, bl.grossWeight, co.grossWeight, hc.grossWeight],
+        ['Tổng trị giá / FOB', `${sale.totalAmount} ${sale.currency}`, `${inv.totalAmount} ${inv.currency}`, '', '', `FOB: ${co.fobValue} ${co.currency}`, '']
+      ];
+      const ws2 = XLSX.utils.aoa_to_sheet(sheet2Data);
+      ws2['!cols'] = [{ wch: 24 }, { wch: 25 }, { wch: 25 }, { wch: 25 }, { wch: 25 }, { wch: 25 }, { wch: 25 }];
+      XLSX.utils.book_append_sheet(wb, ws2, 'Doi_Chieu_Chi_Tiet');
+
+      // Sheet 3: Kiểm tra C/O & Chuyên ngành
+      const sheet3Data = [
+        ['PHẦN A: THÔNG TIN XUẤT XỨ C/O'],
+        ['Form C/O', co.coForm],
+        ['Tiêu chí xuất xứ (Ô số 8)', co.originCriterion],
+        ['Số Invoice tham chiếu (Ô số 10)', co.invoiceRefNo],
+        ['Ngày Invoice tham chiếu', co.invoiceRefDate],
+        ['Hóa đơn bên thứ 3 (Third-Party Invoicing)', co.isThirdParty],
+        ['Cấp sau ngày tàu chạy (Issued Retroactively)', co.isRetroactive],
+        ['Trị giá FOB trên C/O', `${co.fobValue} ${co.currency}`],
+        [],
+        ['PHẦN B: ĐIỀU KIỆN CHUYÊN NGÀNH & HEALTH CERTIFICATE'],
+        ['Số giấy chứng nhận HC', hc.docNo],
+        ['Cơ quan cấp', hc.issuingAuthority],
+        ['Ngày cấp HC', hc.issueDate],
+        ['Ngày tàu chạy B/L', bl.onboardDate],
+        ['Số lô sản xuất (Batch/Lot)', hc.batchNo],
+        ['Ngày sản xuất (MFG)', hc.mfgDate],
+        ['Hạn sử dụng (EXP)', hc.expDate],
+        ['Chứng nhận y tế', hc.healthAttestation]
+      ];
+      const ws3 = XLSX.utils.aoa_to_sheet(sheet3Data);
+      ws3['!cols'] = [{ wch: 38 }, { wch: 50 }];
+      XLSX.utils.book_append_sheet(wb, ws3, 'Kiem_Tra_CO_Chuyen_Nganh');
+
+      const safeCode = (currentShipment.shipmentCode || 'LO_HANG').replace(/[^a-zA-Z0-9_-]/g, '_');
+      XLSX.writeFile(wb, `Bao_Cao_Kiem_Tra_Chung_Tu_${safeCode}.xlsx`);
+      showToast(`Đã xuất file Excel: Bao_Cao_Kiem_Tra_Chung_Tu_${safeCode}.xlsx`, 'success');
+    };
+
+    // =========================================================================
+    // 10. SHIPMENT PERSISTENCE (FIRESTORE) & DEMO PRESET
+    // =========================================================================
+    window.saveCurrentShipment = async function() {
+      if (!db || !currentUser) {
+        showToast('Đang chạy chế độ Offline, dữ liệu được giữ trong phiên làm việc hiện tại.', 'warning');
+        return;
+      }
+
+      const btn = document.getElementById('btn-save-shipment');
+      btn.disabled = true;
+
+      try {
+        // Strip heavy base64 strings before saving to Firestore (1MB doc limit)
+        const cleanUploadedMeta = {};
+        Object.keys(currentShipment.uploadedFiles || {}).forEach(k => {
+          const f = currentShipment.uploadedFiles[k];
+          cleanUploadedMeta[k] = { name: f.name, mimeType: f.mimeType, status: f.status };
+        });
+
+        const payload = {
+          ...currentShipment,
+          uploadedFiles: cleanUploadedMeta,
+          updatedAt: Date.now()
+        };
+
+        const docRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'shipments', currentShipment.id);
+        await setDoc(docRef, payload);
+        showToast(`Đã lưu hồ sơ lô hàng "${currentShipment.shipmentCode}" lên Cloud!`, 'success');
+      } catch (err) {
+        console.error("Save shipment error:", err);
+        showToast('Lỗi khi lưu lô hàng lên Cloud.', 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    };
+
+    window.loadSavedShipment = function(shipmentId) {
+      const found = savedShipments.find(s => s.id === shipmentId);
+      if (!found) return;
+      currentShipment = JSON.parse(JSON.stringify(found));
+      if (!currentShipment.uploadedFiles) currentShipment.uploadedFiles = {};
+      syncMetaInputs();
+      renderUploadCards();
+      renderShipmentList();
+      if (currentShipment.auditResults && currentShipment.auditResults.length > 0) {
+        switchStep(3);
+      } else {
+        switchStep(1);
+      }
+      showToast(`Đã tải hồ sơ lô hàng: ${currentShipment.shipmentCode}`, 'info');
+    };
+
+    window.deleteSavedShipment = async function(event, shipmentId) {
+      event.stopPropagation();
+      if (!db || !currentUser) return;
+      try {
+        const docRef = doc(db, 'artifacts', appId, 'users', currentUser.uid, 'shipments', shipmentId);
+        await deleteDoc(docRef);
+        showToast('Đã xóa hồ sơ lô hàng.', 'info');
+        if (currentShipment.id === shipmentId) {
+          createNewShipment();
+        }
+      } catch (err) {
+        showToast('Không thể xóa lô hàng.', 'error');
+      }
+    };
+
+    window.createNewShipment = function() {
+      currentShipment = {
+        id: 'shipment-' + Date.now(),
+        shipmentCode: 'IMP-2026-' + String(Math.floor(100 + Math.random() * 900)),
+        shipmentName: 'Lô hàng nhập khẩu mới',
+        direction: 'IMPORT',
+        targetCO: 'Form D',
+        status: 'PENDING',
+        docs: getEmptyDocsState(),
+        uploadedFiles: {},
+        auditResults: [],
+        aiCommentary: '',
+        updatedAt: Date.now()
+      };
+      syncMetaInputs();
+      renderUploadCards();
+      renderShipmentList();
+      switchStep(1);
+      showToast('Đã tạo hồ sơ lô hàng mới.', 'info');
+    };
+
+    function renderShipmentList() {
+      const container = document.getElementById('saved-shipments-list');
+      const query = normStr(document.getElementById('shipment-search-input').value);
+      const filtered = savedShipments.filter(s =>
+        normStr(s.shipmentCode).includes(query) ||
+        normStr(s.shipmentName).includes(query) ||
+        normStr(s.docs?.inv?.docNo).includes(query)
+      );
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-8 px-4 text-xs text-slate-400 border border-dashed border-slate-200 rounded-xl">
+            <i data-lucide="folder-open" class="w-6 h-6 mx-auto mb-2 text-slate-300"></i>
+            <p>Chưa có lô hàng nào được lưu.</p>
+            <p class="mt-1">Bấm <strong>"Lưu Lô Hàng"</strong> sau khi kiểm tra để lưu tại đây.</p>
+          </div>
+        `;
+        lucide.createIcons();
+        return;
+      }
+
+      container.innerHTML = filtered.map(s => {
+        const isActive = s.id === currentShipment.id;
+        const critCount = (s.auditResults || []).filter(r => r.severity === 'CRITICAL').length;
+        const warnCount = (s.auditResults || []).filter(r => r.severity === 'WARNING').length;
+
+        let statusDot = 'bg-slate-300';
+        let statusText = 'Chưa đối chiếu';
+        if ((s.auditResults || []).length > 0) {
+          if (critCount > 0) {
+            statusDot = 'bg-rose-500';
+            statusText = `${critCount} lỗi nặng`;
+          } else if (warnCount > 0) {
+            statusDot = 'bg-amber-500';
+            statusText = `${warnCount} cảnh báo`;
+          } else {
+            statusDot = 'bg-emerald-500';
+            statusText = 'Đạt chuẩn';
+          }
+        }
+
+        return `
+          <div onclick="loadSavedShipment('${s.id}')" class="p-3 rounded-xl border transition cursor-pointer group ${
+            isActive ? 'bg-blue-50/70 border-blue-300 shadow-sm' : 'bg-white border-slate-200 hover:border-blue-200 hover:bg-slate-50'
+          }">
+            <div class="flex items-start justify-between gap-2">
+              <span class="font-mono text-xs font-bold text-blue-700">${s.shipmentCode}</span>
+              <button onclick="deleteSavedShipment(event, '${s.id}')" class="opacity-0 group-hover:opacity-100 p-1 text-slate-400 hover:text-rose-600 transition" title="Xóa lô hàng">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <p class="text-xs font-semibold text-slate-800 truncate mt-0.5">${s.shipmentName}</p>
+            <div class="flex items-center justify-between mt-2 pt-2 border-t border-slate-100 text-[11px] text-slate-500">
+              <span class="flex items-center gap-1.5 font-medium">
+                <span class="w-2 h-2 rounded-full ${statusDot}"></span>
+                ${statusText}
+              </span>
+              <span>${s.targetCO || 'C/O'}</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+      lucide.createIcons();
+    }
+
+    // Load Realistic Demo Shipment with Intentional Errors for Testing
+    window.loadDemoShipment = function() {
+      currentShipment = {
+        id: 'demo-shipment-' + Date.now(),
+        shipmentCode: 'IMP-TR-2026-889',
+        shipmentName: 'Nhập khẩu Bánh Quy Bơ & Socola Cao Cấp (Thái Lan)',
+        direction: 'IMPORT',
+        targetCO: 'Form D',
+        status: 'AUDITED',
+        docs: {
+          sale: {
+            docNo: 'SC-THVN-2026/045', docDate: '2026-10-15',
+            shipper: 'ROYAL SIAM CONFECTIONERY CO., LTD (BANGKOK, THAILAND)',
+            consignee: 'CONG TY TNHH THUONG MAI XNK VIET NAM (HCMC, VIETNAM)',
+            incoterms: 'CIF', pol: 'LAEM CHABANG, THAILAND', pod: 'CAT LAI, HO CHI MINH, VIETNAM',
+            goodsDesc: 'ASSORTED BUTTER COOKIES & DARK CHOCOLATE GIFT BOX',
+            hsCode: '19053120', quantity: '2000', unit: 'CTNS',
+            totalAmount: '48000', currency: 'USD', tolerancePct: '5', paymentTerms: 'T/T 30 DAYS'
+          },
+          inv: {
+            docNo: 'INV-2026-9912', docDate: '2026-11-02',
+            shipper: 'ROYAL SIAM CONFECTIONERY CO., LTD (BANGKOK, THAILAND)',
+            consignee: 'CONG TY TNHH THUONG MAI XNK VIET NAM (HCMC, VIETNAM)',
+            incoterms: 'CIF', pol: 'LAEM CHABANG, THAILAND', pod: 'CAT LAI, HO CHI MINH, VIETNAM',
+            goodsDesc: 'ASSORTED BUTTER COOKIES & DARK CHOCOLATE GIFT BOX',
+            hsCode: '19053120', quantity: '2000', unit: 'CTNS',
+            unitPrice: '24.00', totalAmount: '48000', currency: 'USD', originCountry: 'THAILAND'
+          },
+          pl: {
+            docNo: 'PL-2026-9912', docDate: '2026-11-02',
+            shipper: 'ROYAL SIAM CONFECTIONERY CO., LTD (BANGKOK, THAILAND)',
+            consignee: 'CONG TY TNHH THUONG MAI XNK VIET NAM (HCMC, VIETNAM)',
+            goodsDesc: 'ASSORTED BUTTER COOKIES & DARK CHOCOLATE GIFT BOX',
+            quantity: '2000', unit: 'CTNS', netWeight: '16000', grossWeight: '17500',
+            cbm: '38.5', batchNo: 'LOT-TH-202610A', mfgDate: '2026-10-20', expDate: '2027-10-20'
+          },
+          bl: {
+            docNo: 'OOLU2748192040', onboardDate: '2026-11-05',
+            shipper: 'ROYAL SIAM CONFECTIONERY CO., LTD (BANGKOK, THAILAND)',
+            consignee: 'CONG TY TNHH THUONG MAI XNK VIET NAM (HCMC, VIETNAM)',
+            notifyParty: 'SAME AS CONSIGNEE',
+            vesselVoyage: 'OOCL BANGKOK V.114S', pol: 'LAEM CHABANG, THAILAND', pod: 'CAT LAI, HO CHI MINH, VIETNAM',
+            containerSeal: 'OOLU8849201 / TH99281',
+            goodsDesc: 'ASSORTED BUTTER COOKIES & DARK CHOCOLATE GIFT BOX',
+            quantity: '2000', unit: 'CTNS', grossWeight: '17850', cbm: '38.5', freightTerm: 'FREIGHT PREPAID'
+          },
+          co: {
+            docNo: 'TH-VN-26-0049182', issueDate: '2026-11-12', coForm: 'Form D',
+            exporter: 'ROYAL SIAM CONFECTIONERY CO., LTD (BANGKOK, THAILAND)',
+            consignee: 'CONG TY TNHH THUONG MAI XNK VIET NAM (HCMC, VIETNAM)',
+            pol: 'LAEM CHABANG, THAILAND', pod: 'CAT LAI, HO CHI MINH, VIETNAM',
+            vesselDate: '2026-11-05', goodsDesc: 'ASSORTED BUTTER COOKIES & DARK CHOCOLATE GIFT BOX',
+            hsCode: '190531', originCriterion: 'RVC 45%', grossWeight: '17500',
+            fobValue: '44500', currency: 'USD',
+            invoiceRefNo: 'INV-2026-9912', invoiceRefDate: '2026-11-02',
+            isThirdParty: 'NO', isRetroactive: 'NO'
+          },
+          hc: {
+            docNo: 'HC-FDA-TH-2026-7731', issueDate: '2026-11-08',
+            issuingAuthority: 'FOOD AND DRUG ADMINISTRATION, MINISTRY OF PUBLIC HEALTH THAILAND',
+            exporter: 'ROYAL SIAM CONFECTIONERY CO., LTD (BANGKOK, THAILAND)',
+            consignee: 'CONG TY TNHH THUONG MAI XNK VIET NAM (HCMC, VIETNAM)',
+            goodsDesc: 'ASSORTED BUTTER COOKIES & DARK CHOCOLATE GIFT BOX',
+            hsCode: '19053120', quantity: '2000', unit: 'CTNS', netWeight: '16000', grossWeight: '17500',
+            batchNo: 'LOT-TH-202610B', mfgDate: '2026-10-20', expDate: '2027-10-20',
+            healthAttestation: 'The products are fit for human consumption and freely sold in Thailand.'
+          }
+        },
+        uploadedFiles: {
+          sale: { name: 'SC-THVN-2026-045.pdf', status: 'DONE' },
+          inv: { name: 'Commercial_Invoice_9912.pdf', status: 'DONE' },
+          pl: { name: 'Packing_List_9912.xlsx', status: 'DONE' },
+          bl: { name: 'BL_OOLU2748192040.pdf', status: 'DONE' },
+          co: { name: 'CO_Form_D_TH-VN-26.pdf', status: 'DONE' },
+          hc: { name: 'Health_Certificate_FDA.pdf', status: 'DONE' }
+        },
+        auditResults: [],
+        aiCommentary: '',
+        updatedAt: Date.now()
+      };
+
+      syncMetaInputs();
+      renderUploadCards();
+      runFullAuditEngine(true);
+    };
+
+    // =========================================================================
+    // 11. INITIALIZATION ON PAGE LOAD
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      initFirebase();
+      syncMetaInputs();
+      renderUploadCards();
+      lucide.createIcons();
+    });
+  </script>
+</body>
+</html>
