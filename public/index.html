@@ -7,6 +7,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
@@ -39,6 +40,8 @@
         AI Server Sẵn Sàng
       </span>
 
+      <span id="accountLabel" class="text-xs text-slate-300 px-2">Chưa đăng nhập</span>
+      <button id="logoutButton" onclick="logoutUser()" class="hidden flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-white border border-slate-700 transition cursor-pointer">Đăng xuất</button>
       <button onclick="openAdminTab()" class="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-700 transition cursor-pointer">
         <i class="fa-solid fa-user-shield"></i>
         Admin Kho Dữ Liệu
@@ -55,6 +58,18 @@
       </button>
     </div>
   </header>
+
+  <!-- AUTHENTICATION GATE -->
+  <section id="authGate" class="fixed inset-0 z-[100] bg-slate-950/95 flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl p-7 space-y-4">
+      <div class="text-center"><div class="w-14 h-14 mx-auto rounded-2xl bg-blue-600 text-white flex items-center justify-center text-2xl"><i class="fa-solid fa-shield-halved"></i></div><h2 class="font-bold text-xl mt-3">SmartXNK Audit Pro</h2><p class="text-sm text-slate-500">Đăng nhập hoặc tạo tài khoản để tiếp tục</p></div>
+      <div class="grid grid-cols-2 gap-2"><button id="authLoginTab" onclick="setAuthMode('login')" class="py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold">Đăng nhập</button><button id="authSignupTab" onclick="setAuthMode('signup')" class="py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold">Đăng ký</button></div>
+      <label class="block text-xs font-semibold text-slate-600">Email</label><input id="authEmail" type="email" autocomplete="email" placeholder="email@company.com" class="w-full px-3 py-2.5 border rounded-xl text-sm" />
+      <label class="block text-xs font-semibold text-slate-600">Mật khẩu</label><input id="authPassword" type="password" autocomplete="current-password" placeholder="Tối thiểu 8 ký tự" class="w-full px-3 py-2.5 border rounded-xl text-sm" />
+      <button id="authSubmit" onclick="submitAuth()" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm">Đăng nhập</button>
+      <p id="authMessage" class="text-xs text-slate-500 text-center">Tài khoản mới cần xác minh email trước khi đăng nhập.</p>
+    </div>
+  </section>
 
   <!-- MAIN WORKSPACE -->
   <div class="flex-1 flex flex-col lg:flex-row max-w-[1600px] w-full mx-auto p-4 gap-4">
@@ -285,19 +300,11 @@
 
         <!-- TAB 5: ADMIN PANEL -->
         <div id="tabPanel5" class="hidden p-5 space-y-5">
-          <!-- ADMIN LOGIN GATE -->
+          <!-- ADMIN ROLE GATE -->
           <div id="adminLockBox" class="max-w-md mx-auto my-6 border border-slate-200 rounded-2xl p-6 bg-slate-50 text-center space-y-4">
-            <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mx-auto text-xl">
-              <i class="fa-solid fa-user-shield"></i>
-            </div>
-            <div>
-              <h3 class="font-bold text-base text-slate-800">Khu vực Quản trị Nguồn dữ liệu (Admin)</h3>
-              <p class="text-xs text-slate-500 mt-1">Nhập mật khẩu quản trị để thêm, sửa hoặc tải Excel danh mục HS Code & Chính sách mặt hàng cho toàn hệ thống.</p>
-            </div>
-            <input id="adminPassInput" type="password" placeholder="Nhập mật khẩu Admin..." class="w-full px-4 py-2.5 text-sm border border-slate-300 rounded-xl bg-white focus:outline-none focus:border-blue-500" onkeydown="if(event.key==='Enter') loginAdmin()" />
-            <button onclick="loginAdmin()" class="w-full py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm cursor-pointer">
-              Mở khóa Quản trị
-            </button>
+            <div class="w-12 h-12 rounded-2xl bg-amber-100 text-amber-600 flex items-center justify-center mx-auto text-xl"><i class="fa-solid fa-user-shield"></i></div>
+            <h3 class="font-bold text-base text-slate-800">Khu vực dành riêng cho Admin</h3>
+            <p class="text-xs text-slate-500">Bạn cần đăng nhập bằng tài khoản có quyền Admin để quản lý kho HS và chính sách.</p>
           </div>
 
           <!-- ADMIN WORKSPACE (UNLOCKED) -->
@@ -319,6 +326,13 @@
                   Khóa Admin
                 </button>
               </div>
+            </div>
+
+            <!-- USER MANAGEMENT -->
+            <div class="border border-slate-200 rounded-2xl p-4 bg-white space-y-3">
+              <div class="flex items-center justify-between gap-2"><h4 class="font-bold text-sm">Quản lý tài khoản</h4><button onclick="loadAdminUsers()" class="px-3 py-1.5 rounded-lg bg-slate-100 text-xs font-semibold">Tải danh sách</button></div>
+              <p class="text-xs text-slate-500">Tài khoản mới mặc định là User. Admin có thể cấp hoặc thu hồi quyền quản trị.</p>
+              <div class="overflow-x-auto"><table class="w-full text-xs"><thead><tr class="text-left bg-slate-50"><th class="p-2">Email</th><th class="p-2">Xác minh</th><th class="p-2">Quyền</th><th class="p-2">Thao tác</th></tr></thead><tbody id="adminUsersBody"><tr><td colspan="4" class="p-3 text-slate-400">Nhấn Tải danh sách để xem tài khoản.</td></tr></tbody></table></div>
             </div>
 
             <!-- ADD SINGLE POLICY FORM -->
@@ -518,8 +532,97 @@
     let currentShipmentId = null;
     let policiesList = [];
     let shipmentsList = [];
-    let adminPasswordSession = sessionStorage.getItem('SMARTXNK_ADMIN_PASS') || '';
+    let supabaseClient = null;
+    let currentUser = null;
+    let currentRole = null;
+    let authMode = 'login';
     let isServerConnected = false;
+
+    async function apiFetch(url, options = {}) {
+      const sessionResult = supabaseClient ? await supabaseClient.auth.getSession() : { data: { session: null } };
+      const token = sessionResult.data?.session?.access_token;
+      const headers = { ...(options.headers || {}) };
+      if (token) headers.Authorization = `Bearer ${token}`;
+      return fetch(url, { ...options, headers });
+    }
+
+    function setAuthMode(mode) {
+      authMode = mode;
+      document.getElementById('authLoginTab').className = mode === 'login' ? 'py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold' : 'py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold';
+      document.getElementById('authSignupTab').className = mode === 'signup' ? 'py-2 rounded-lg bg-blue-600 text-white text-sm font-semibold' : 'py-2 rounded-lg bg-slate-100 text-slate-700 text-sm font-semibold';
+      document.getElementById('authSubmit').textContent = mode === 'signup' ? 'Tạo tài khoản' : 'Đăng nhập';
+      document.getElementById('authPassword').autocomplete = mode === 'signup' ? 'new-password' : 'current-password';
+    }
+
+    async function submitAuth() {
+      const email = document.getElementById('authEmail').value.trim();
+      const password = document.getElementById('authPassword').value;
+      const message = document.getElementById('authMessage');
+      if (!email || password.length < 8) { message.textContent = 'Vui lòng nhập email hợp lệ và mật khẩu tối thiểu 8 ký tự.'; return; }
+      const button = document.getElementById('authSubmit'); button.disabled = true;
+      try {
+        if (authMode === 'signup') {
+          const { data, error } = await supabaseClient.auth.signUp({ email, password, options: { emailRedirectTo: location.origin } });
+          if (error) throw error;
+          message.textContent = data.session ? 'Tạo tài khoản thành công.' : 'Đã gửi email xác minh. Hãy mở email và xác nhận trước khi đăng nhập.';
+          if (data.session) await finishLogin(data.session);
+        } else {
+          const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+          if (error) throw error;
+          await finishLogin(data.session);
+        }
+      } catch (e) { message.textContent = e.message || 'Không thể xác thực tài khoản.'; }
+      finally { button.disabled = false; }
+    }
+
+    async function finishLogin(session) {
+      const res = await apiFetch('/api/data?type=me');
+      const info = await res.json();
+      if (!res.ok) { await supabaseClient.auth.signOut(); throw new Error(info.error || 'Tài khoản chưa có quyền trong hệ thống.'); }
+      currentUser = info.user; currentRole = info.role;
+      document.getElementById('authGate').classList.add('hidden');
+      document.getElementById('accountLabel').textContent = `${currentUser.email} · ${currentRole === 'admin' ? 'ADMIN' : 'USER'}`;
+      document.getElementById('logoutButton').classList.remove('hidden');
+      document.getElementById('adminLockBox').classList.toggle('hidden', currentRole === 'admin');
+      document.getElementById('adminWorkspace').classList.toggle('hidden', currentRole !== 'admin');
+      await initServerData();
+      if (currentRole === 'admin') loadAdminUsers();
+    }
+
+    async function logoutUser() {
+      if (supabaseClient) await supabaseClient.auth.signOut();
+      currentUser = null; currentRole = null; shipmentsList = [];
+      document.getElementById('accountLabel').textContent = 'Chưa đăng nhập';
+      document.getElementById('logoutButton').classList.add('hidden');
+      document.getElementById('authGate').classList.remove('hidden');
+      document.getElementById('adminWorkspace').classList.add('hidden');
+      document.getElementById('adminLockBox').classList.remove('hidden');
+      renderShipmentList();
+    }
+
+    async function bootstrapAuth() {
+      try {
+        const configRes = await fetch('/api/config');
+        const config = await configRes.json();
+        if (!configRes.ok) throw new Error(config.error || 'Chưa cấu hình Supabase Auth.');
+        if (!window.supabase?.createClient) throw new Error('Không tải được thư viện Supabase Auth.');
+        supabaseClient = window.supabase.createClient(config.url, config.anonKey);
+        const { data } = await supabaseClient.auth.getSession();
+        if (data.session) await finishLogin(data.session);
+        else document.getElementById('authMessage').textContent = 'Đăng ký mở. Tài khoản mới cần xác minh email trước khi đăng nhập.';
+        supabaseClient.auth.onAuthStateChange((_event, session) => {
+          if (!session) {
+            currentUser = null; currentRole = null; shipmentsList = [];
+            document.getElementById('accountLabel').textContent = 'Chưa đăng nhập';
+            document.getElementById('logoutButton').classList.add('hidden');
+            document.getElementById('authGate').classList.remove('hidden');
+            renderShipmentList();
+          }
+        });
+      } catch (e) {
+        document.getElementById('authMessage').textContent = e.message + ' Hãy kiểm tra biến môi trường Vercel.';
+      }
+    }
 
     function showToast(msg, type = 'info') {
       const el = document.getElementById('toast');
@@ -551,18 +654,16 @@
 
     function openAdminTab() {
       switchTab(5);
-      if (adminPasswordSession) {
-        document.getElementById('adminLockBox').classList.add('hidden');
-        document.getElementById('adminWorkspace').classList.remove('hidden');
-        renderAdminPolicyTable();
-      }
+      document.getElementById('adminLockBox').classList.toggle('hidden', currentRole === 'admin');
+      document.getElementById('adminWorkspace').classList.toggle('hidden', currentRole !== 'admin');
+      if (currentRole === 'admin') renderAdminPolicyTable();
     }
 
     async function initServerData() {
       try {
         const [resPol, resShp] = await Promise.all([
-          fetch('/api/data?type=policies'),
-          fetch('/api/data?type=shipments')
+          apiFetch('/api/data?type=policies'),
+          apiFetch('/api/data?type=shipments')
         ]);
         if (resPol.ok) {
           const jsonPol = await resPol.json();
@@ -727,7 +828,7 @@ ${txt.slice(0, 25000)}` });
         }
 
         const schemaFields = FIELD_SCHEMA[docKey].map(f => `"${f.id}": "${f.label}"`).join(', ');
-        const response = await fetch('/api/gemini', {
+        const response = await apiFetch('/api/gemini', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -923,7 +1024,7 @@ ${txt.slice(0, 25000)}` });
       );
 
       try {
-        const res = await fetch('/api/gemini', {
+        const res = await apiFetch('/api/gemini', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -1004,35 +1105,23 @@ ${txt.slice(0, 25000)}` });
     }
 
     // ================= TAB 5: ADMIN PANEL =================
-    async function loginAdmin() {
-      const pass = document.getElementById('adminPassInput').value.trim();
-      if (!pass) return;
-      try {
-        const res = await fetch('/api/data', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'verify_admin', adminPassword: pass })
-        });
-        if (!res.ok) {
-          const err = await res.json();
-          throw new Error(err.error || 'Sai mật khẩu Admin');
-        }
-        adminPasswordSession = pass;
-        sessionStorage.setItem('SMARTXNK_ADMIN_PASS', pass);
-        document.getElementById('adminLockBox').classList.add('hidden');
-        document.getElementById('adminWorkspace').classList.remove('hidden');
-        renderAdminPolicyTable();
-        showToast('Đăng nhập quyền Admin thành công!', 'success');
-      } catch (err) {
-        showToast(err.message, 'error');
-      }
-    }
+    function loginAdmin() { openAdminTab(); }
+    function logoutAdmin() { if (currentRole === 'admin') logoutUser(); }
 
-    function logoutAdmin() {
-      adminPasswordSession = '';
-      sessionStorage.removeItem('SMARTXNK_ADMIN_PASS');
-      document.getElementById('adminLockBox').classList.remove('hidden');
-      document.getElementById('adminWorkspace').classList.add('hidden');
+    async function loadAdminUsers() {
+      if (currentRole !== 'admin') return;
+      const res = await apiFetch('/api/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'list_users' }) });
+      const json = await res.json();
+      if (!res.ok) { showToast(json.error || 'Không tải được tài khoản.', 'error'); return; }
+      document.getElementById('adminUsersBody').innerHTML = (json.data || []).map(u => `<tr class="border-t"><td class="p-2">${escapeHtml(u.email)}</td><td class="p-2">${u.confirmed ? 'Đã xác minh' : 'Chưa xác minh'}</td><td class="p-2"><select id="role_${u.id}" class="border rounded p-1"><option value="user" ${u.role === 'user' ? 'selected' : ''}>User</option><option value="admin" ${u.role === 'admin' ? 'selected' : ''}>Admin</option></select></td><td class="p-2"><button onclick="saveUserRole('${u.id}')" class="px-2 py-1 rounded bg-blue-600 text-white">Lưu quyền</button></td></tr>`).join('');
+    }
+    async function saveUserRole(userId) {
+      const role = document.getElementById(`role_${userId}`).value;
+      const res = await apiFetch('/api/data', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'set_user_role', payload: { userId, role } }) });
+      const json = await res.json();
+      if (!res.ok) { showToast(json.error || 'Không cập nhật được quyền.', 'error'); return; }
+      showToast('Đã cập nhật quyền tài khoản.', 'success');
+      await loadAdminUsers();
     }
 
     async function addAdminPolicy() {
@@ -1051,10 +1140,10 @@ ${txt.slice(0, 25000)}` });
       const newRow = { id: 'pol_' + Date.now(), hs_code, product_name, direction, required_docs, co_tariff, notes };
 
       if (isServerConnected) {
-        const res = await fetch('/api/data', {
+        const res = await apiFetch('/api/data', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'upsert_policy', adminPassword: adminPasswordSession, payload: newRow })
+          body: JSON.stringify({ action: 'upsert_policy', payload: newRow })
         });
         if (!res.ok) {
           const e = await res.json();
@@ -1075,10 +1164,10 @@ ${txt.slice(0, 25000)}` });
 
     async function deleteAdminPolicy(id) {
       if (isServerConnected) {
-        await fetch('/api/data', {
+        await apiFetch('/api/data', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'delete_policy', adminPassword: adminPasswordSession, payload: { id } })
+          body: JSON.stringify({ action: 'delete_policy', payload: { id } })
         });
         await initServerData();
       } else {
@@ -1129,10 +1218,10 @@ ${txt.slice(0, 25000)}` });
       const rows = XLSX.utils.sheet_to_json(sheet);
 
       if (isServerConnected) {
-        const res = await fetch('/api/data', {
+        const res = await apiFetch('/api/data', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'bulk_upsert_policies', adminPassword: adminPasswordSession, payload: { rows } })
+          body: JSON.stringify({ action: 'bulk_upsert_policies', payload: { rows } })
         });
         const data = await res.json();
         if (!res.ok) {
@@ -1176,11 +1265,12 @@ ${txt.slice(0, 25000)}` });
       };
 
       if (isServerConnected) {
-        await fetch('/api/data', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+        const saveRes = await apiFetch('/api/data', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'save_shipment', payload: item })
         });
+        const saveData = await saveRes.json();
+        if (!saveRes.ok) throw new Error(saveData.error || 'Không lưu được lô hàng.');
         await initServerData();
       } else {
         const idx = shipmentsList.findIndex(x => x.id === id);
@@ -1211,7 +1301,7 @@ ${txt.slice(0, 25000)}` });
     async function deleteShipment(event, id) {
       event.stopPropagation();
       if (isServerConnected) {
-        await fetch('/api/data', {
+        await apiFetch('/api/data', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ action: 'delete_shipment', payload: { id } })
@@ -1290,7 +1380,7 @@ ${txt.slice(0, 25000)}` });
     // INIT
     renderUploadCards();
     renderDetailedForms();
-    initServerData();
+    bootstrapAuth();
   </script>
 </body>
 </html>

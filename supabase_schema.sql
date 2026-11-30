@@ -21,9 +21,9 @@ create table if not exists shipments (
   updated_at timestamptz default now()
 );
 
--- Bat RLS va cho phep doc cong khai, ghi thong qua API Server (Service Role Key)
+-- Bat RLS. Chinh sach shipments rieng tu duoc tao trong supabase_auth_migration.sql.
 alter table hs_policies enable row level security;
 alter table shipments enable row level security;
 
 create policy "Public read hs_policies" on hs_policies for select using (true);
-create policy "Public read shipments" on shipments for select using (true);
+-- Khong tao policy doc cong khai cho shipments. Chay supabase_auth_migration.sql de cau hinh Auth/RLS.
